@@ -1,0 +1,257 @@
+\section{Tiempo de viaje al trabajo}
+\label{sec:tiempo}
+
+\subsection{Tiempo por zona de origen y de destino}
+
+Con la ecuación~\eqref{eq:tiempo-medio}, incluyendo los viajes dentro de la misma UTAM y con
+los viajes expandidos, el viaje al trabajo dura en promedio 61,7 minutos (mediana 60). Los viajes más largos salen de
+los municipios (Madrid, 122 minutos; Cajicá, 115; Mosquera, 106; Soacha, 84--97) y de la
+periferia sur de Bogotá (Usme, 90). Por destino, el tiempo es menor en los centros de
+empleo del centro y del norte (Figura~\ref{fig:tiempo-mapas}).
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{tiempo_origen.png}
+    \caption{Por UTAM de origen}
+  \end{subfigure}
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{tiempo_destino.png}
+    \caption{Por UTAM de destino}
+  \end{subfigure}
+  \caption{Tiempo promedio y mediano del viaje al trabajo, con los viajes expandidos (UTAM
+  con al menos 5 viajes encuestados).}
+  \label{fig:tiempo-mapas}
+\end{figure}
+
+\subsection{Matrices de vecindad W}
+
+Una matriz de vecindad $W$ dice, para cada UTAM $i$, cuáles UTAM $j$ son sus vecinas
+($w_{ij} > 0$) y cuánto pesa cada una. Se usan diez matrices sobre las 123 UTAM de origen,
+en tres familias (Tabla~\ref{tab:matrices-w}, Figura~\ref{fig:w-grafos}): las
+\textbf{geográficas} dependen solo de la ubicación (las 6 o 4 más cercanas, simetrizadas;
+contigüidad queen o rook; o todas, con peso $1/d_{ij}$); las \textbf{de la red} unen las UTAM
+que intercambian trabajadores, con peso igual a los viajes (\emph{flujos}) o a
+$1/\text{km}$; y las \textbf{de grupos} unen todas las UTAM de la misma comunidad de
+Louvain o del mismo bloque del SBM. Todas se estandarizan por filas, así que $(Wy)_i$ es el
+promedio ponderado del tiempo de las vecinas de $i$.
+
+\begin{table}[H]
+  \centering
+  \caption{Matrices de vecindad $W$}
+  \label{tab:matrices-w}
+  \small
+  \begin{tabular}{llp{6cm}r}
+    \toprule
+    $W$ & Familia & $j$ es vecina de $i$ si\ldots & Vecinas \\
+    \midrule
+    kNN 6                & Geográfica & está entre las 6 UTAM más cercanas (simetrizada) & 7,1 \\
+    kNN 4                & Geográfica & está entre las 4 más cercanas (simetrizada) & 4,8 \\
+    Queen                & Geográfica & comparten borde o esquina & 5,2 \\
+    Rook                 & Geográfica & comparten un tramo de borde & 4,5 \\
+    Distancia inversa    & Geográfica & siempre, con peso $1/d_{ij}$ & 122,0 \\
+    Flujos               & Red & hay viajes entre $i$ y $j$; peso: viajes en los dos sentidos & 71,8 \\
+    Red de distancias    & Red & hay viajes entre $i$ y $j$; peso $1/d_{ij}$ & 71,8 \\
+    Louvain (viajes)     & Grupos & misma comunidad de Louvain, red de viajes & 41,6 \\
+    Louvain (distancias) & Grupos & misma comunidad de Louvain, red de distancias & 26,6 \\
+    SBM                  & Grupos & mismo bloque del SBM de Bernoulli & 20,7 \\
+    \bottomrule
+  \end{tabular}
+
+  \footnotesize Vecinas: número medio de vecinas por UTAM. $d_{ij}$: distancia en km entre
+  las UTAM.
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{w_grafos.png}
+  \caption{Las matrices de vecindad sobre el mapa. En las geográficas y en las de la red,
+  cada línea une dos UTAM vecinas (en la distancia inversa y en la red de distancias, la
+  opacidad es el peso $1/\text{km}$; flujos tiene las mismas líneas que la red de
+  distancias). En las de grupos, son vecinas todas las UTAM del mismo color.}
+  \label{fig:w-grafos}
+\end{figure}
+
+\subsection{I de Moran}
+
+\begin{table}[H]
+  \centering
+  \caption{I de Moran del tiempo promedio de viaje por UTAM de origen}
+  \label{tab:moran}
+  \begin{tabular}{lrr}
+    \toprule
+    $W$ & I de Moran & $p$ \\
+    \midrule
+    kNN 6                & 0,556      & $<0{,}001$ \\
+    kNN 4                & 0,606      & $<0{,}001$ \\
+    Queen                & 0,693      & $<0{,}001$ \\
+    Rook                 & 0,713      & $<0{,}001$ \\
+    Distancia inversa    & 0,172      & $<0{,}001$ \\
+    Flujos               & $-0{,}079$ & 1,000 \\
+    Red de distancias    & 0,073      & $<0{,}001$ \\
+    Louvain (viajes)     & 0,048      & $<0{,}001$ \\
+    Louvain (distancias) & 0,107      & $<0{,}001$ \\
+    SBM                  & 0,594      & $<0{,}001$ \\
+    \bottomrule
+  \end{tabular}
+
+  \footnotesize $y_i$: tiempo medio de la UTAM con los viajes expandidos. Valor esperado sin dependencia: $-0{,}008$.
+\end{table}
+
+El tiempo de viaje tiene una fuerte dependencia espacial con las W geográficas de pocas
+vecinas (0,56 a 0,71, Tabla~\ref{tab:moran}): las UTAM con viajes largos (el sur, el
+occidente, los municipios) están rodeadas de UTAM con viajes largos. Con la distancia
+inversa la I baja a 0,17, porque todas las UTAM son vecinas. Con la W de flujos la I es
+negativa y no significativa: la red de viajes une zonas \emph{distintas}, la periferia con
+viajes largos y los centros de empleo con viajes cortos. Entre las W de grupos, solo la
+del SBM tiene una I alta (0,59): los bloques del SBM agrupan UTAM con el mismo papel
+(periferia residencial, núcleo de empleo), y el papel va con el tiempo de viaje. Las
+comunidades de Louvain mezclan UTAM centrales y periféricas, y su I es baja (0,05 y 0,11).
+
+\subsection{Modelos espaciales por UTAM}
+
+\subsubsection{Modelo lineal (MCO)}
+
+Para la UTAM $i$, el tiempo promedio de viaje de sus residentes ($y_i$, con los viajes expandidos) se explica con el
+km promedio del viaje, el \% de viajes en transporte público, el \% de hogares de estrato
+bajo y si es un municipio:
+\begin{equation}
+  y = X\beta + \varepsilon .
+  \label{eq:mco}
+\end{equation}
+El modelo explica el 86\,\% de la variación entre UTAM (primera fila de la
+Tabla~\ref{tab:sar}). Cada km suma 2,8 minutos, cada punto de \% de transporte público
+0,3 minutos, cada punto de \% de hogares de estrato bajo 0,06 minutos, y ser municipio,
+11 minutos. Sus residuos siguen autocorrelacionados con todas las $W$ (prueba de Moran de
+los residuos, $p < 0{,}001$): falta algo espacial en el modelo.
+
+\subsubsection{Modelo de rezago espacial (SAR)}
+
+El SAR agrega el tiempo de las vecinas como variable explicativa:
+\begin{equation}
+  y = \rho\, W y + X\beta + \varepsilon
+  \quad\Longleftrightarrow\quad
+  y = (I - \rho W)^{-1}(X\beta + \varepsilon).
+  \label{eq:sar}
+\end{equation}
+Si $\rho > 0$, el tiempo de una UTAM sube cuando sube el de sus vecinas, y el efecto se
+propaga: un cambio en una UTAM llega a sus vecinas, a las vecinas de estas, y así. Por eso
+$\beta$ no es el efecto de $x$: hay que separar el efecto \emph{directo} (en la propia
+UTAM) del \emph{indirecto} (el derrame hacia las demás).
+
+\begin{table}[H]
+  \centering
+  \caption{Modelo SAR del tiempo promedio de viaje por UTAM, con cada $W$}
+  \label{tab:sar}
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lrrrrrrr}
+    \toprule
+    $W$ & Intercepto & km & \% TP & \% bajo & Municipio & $\rho$ & AIC \\
+    \midrule
+    MCO (sin $W$) & $22{,}05^{***}$ & $2{,}80^{***}$ & $0{,}30^{***}$ & $0{,}06^{**}$ & $11{,}04^{**}$ & -- & 818,2 \\
+    \midrule
+    kNN 6 & $17{,}99^{***}$ & $2{,}65^{***}$ & $0{,}30^{***}$ & $0{,}04^{*}$ & $9{,}61^{**}$ & $0{,}10$ & 818,1 \\
+    kNN 4 & $19{,}06^{***}$ & $2{,}69^{***}$ & $0{,}30^{***}$ & $0{,}05^{*}$ & $9{,}60^{**}$ & $0{,}08$ & 819,0 \\
+    Queen & $18{,}27^{***}$ & $2{,}60^{***}$ & $0{,}30^{***}$ & $0{,}04^{*}$ & $8{,}89^{*}$ & $0{,}10$ & 818,2 \\
+    Rook & $19{,}46^{***}$ & $2{,}68^{***}$ & $0{,}29^{***}$ & $0{,}05^{*}$ & $9{,}27^{**}$ & $0{,}07$ & 819,2 \\
+    Distancia inversa & $3{,}05$ & $2{,}67^{***}$ & $0{,}28^{***}$ & $0{,}04^{\cdot}$ & $9{,}59^{**}$ & $0{,}37^{\cdot}$ & 817,7 \\
+    Flujos & $15{,}90^{\cdot}$ & $2{,}81^{***}$ & $0{,}30^{***}$ & $0{,}06^{**}$ & $11{,}59^{***}$ & $0{,}10$ & 819,8 \\
+    Red de distancias & $8{,}81$ & $2{,}72^{***}$ & $0{,}28^{***}$ & $0{,}05^{*}$ & $12{,}29^{***}$ & $0{,}27$ & 817,7 \\
+    Louvain (viajes) & $10{,}18$ & $2{,}88^{***}$ & $0{,}29^{***}$ & $0{,}05^{*}$ & $10{,}07^{**}$ & $0{,}20$ & 817,8 \\
+    Louvain (distancias) & $16{,}87^{**}$ & $2{,}81^{***}$ & $0{,}29^{***}$ & $0{,}05^{**}$ & $10{,}98^{**}$ & $0{,}10$ & 819,1 \\
+    SBM & $17{,}75^{***}$ & $2{,}64^{***}$ & $0{,}30^{***}$ & $0{,}05^{*}$ & $9{,}00^{*}$ & $0{,}10$ & 818,2 \\
+    \bottomrule
+  \end{tabular}
+
+  \footnotesize $^{***}p<0{,}001$, $^{**}p<0{,}01$, $^{*}p<0{,}05$, $^{\cdot}p<0{,}1$ (prueba de Wald).
+\end{table}
+
+$\rho$ no es significativo con ninguna $W$ y el AIC no mejora frente al MCO
+(Tabla~\ref{tab:sar}). Los coeficientes casi no cambian: el km queda entre 2,6 y 2,9
+minutos y el \% de transporte público en 0,3.
+
+\paragraph{Efectos directos e indirectos.} En el SAR, el efecto de subir $x_k$ en una UTAM
+se lee en la matriz
+\begin{equation}
+  S_k = (I - \rho W)^{-1} \beta_k .
+  \label{eq:impactos}
+\end{equation}
+El promedio de su diagonal es el efecto \emph{directo} (en la propia UTAM) y el de la suma
+fuera de la diagonal, el \emph{indirecto} (el derrame hacia las demás). Ningún derrame es
+significativo (Tabla~\ref{tab:impactos}): con kNN 4, el 92\,\% del efecto del km es
+directo, y con la red de distancias, la de mayor $\rho$, el derrame tampoco es
+significativo.
+
+\begin{table}[H]
+  \centering
+  \caption{Efectos directos, indirectos y totales del SAR}
+  \label{tab:impactos}
+  \small
+  \begin{tabular}{lrrrrrr}
+    \toprule
+    & \multicolumn{3}{c}{SAR con kNN 4} & \multicolumn{3}{c}{SAR con red de distancias} \\
+    \cmidrule(lr){2-4}\cmidrule(lr){5-7}
+    Variable & Directo & Indirecto & Total & Directo & Indirecto & Total \\
+    \midrule
+    km           & $2{,}69^{***}$ & $0{,}22$ & $2{,}91^{***}$ & $2{,}73^{***}$ & $0{,}99$ & $3{,}72^{***}$ \\
+    \% TP        & $0{,}30^{***}$ & $0{,}02$ & $0{,}32^{***}$ & $0{,}28^{***}$ & $0{,}10$ & $0{,}39^{**}$ \\
+    \% bajo      & $0{,}05^{*}$   & $0{,}00$ & $0{,}05^{*}$   & $0{,}05^{*}$   & $0{,}02$ & $0{,}07^{*}$ \\
+    Municipio    & $9{,}62^{**}$  & $0{,}79$ & $10{,}41^{**}$ & $12{,}32^{***}$ & $4{,}48$ & $16{,}80^{*}$ \\
+    \bottomrule
+  \end{tabular}
+
+  \footnotesize Significancia con 1.000 simulaciones. Ningún efecto indirecto es
+  significativo ($p > 0{,}27$).
+\end{table}
+
+\subsubsection{Modelo de error espacial (SEM)}
+
+El SEM deja $X\beta$ igual que en el MCO y pone la dependencia en el error:
+\begin{equation}
+  y = X\beta + u, \qquad u = \lambda\, W u + \varepsilon .
+  \label{eq:sem}
+\end{equation}
+El tiempo de las vecinas no entra en el modelo; lo que se parece entre vecinas es la parte
+del tiempo que $X$ no explica. Aquí $\beta$ sí es el efecto de $x$ y no hay derrame.
+
+\begin{table}[H]
+  \centering
+  \caption{Modelo SEM del tiempo promedio de viaje por UTAM, con cada $W$}
+  \label{tab:sem}
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lrrrrrrr}
+    \toprule
+    $W$ & Intercepto & km & \% TP & \% bajo & Municipio & $\lambda$ & AIC \\
+    \midrule
+    MCO (sin $W$) & $22{,}05^{***}$ & $2{,}80^{***}$ & $0{,}30^{***}$ & $0{,}06^{**}$ & $11{,}04^{**}$ & -- & 818,2 \\
+    \midrule
+    kNN 6 & $19{,}93^{***}$ & $3{,}23^{***}$ & $0{,}30^{***}$ & $0{,}04^{\cdot}$ & $5{,}11$ & $0{,}49^{***}$ & 806,9 \\
+    kNN 4 & $19{,}14^{***}$ & $3{,}37^{***}$ & $0{,}30^{***}$ & $0{,}04^{\cdot}$ & $5{,}09$ & $0{,}51^{***}$ & \textbf{803,4} \\
+    Queen & $19{,}46^{***}$ & $3{,}28^{***}$ & $0{,}32^{***}$ & $0{,}03$ & $4{,}13$ & $0{,}42^{***}$ & 805,1 \\
+    Rook & $19{,}26^{***}$ & $3{,}28^{***}$ & $0{,}32^{***}$ & $0{,}03$ & $4{,}67$ & $0{,}42^{***}$ & 804,2 \\
+    Distancia inversa & $21{,}23^{***}$ & $2{,}94^{***}$ & $0{,}30^{***}$ & $0{,}05^{*}$ & $8{,}91^{*}$ & $0{,}77^{***}$ & 815,2 \\
+    Flujos & $19{,}24^{***}$ & $2{,}94^{***}$ & $0{,}29^{***}$ & $0{,}06^{**}$ & $10{,}04^{**}$ & $0{,}83^{***}$ & 810,3 \\
+    Red de distancias & $20{,}85^{***}$ & $3{,}09^{***}$ & $0{,}29^{***}$ & $0{,}05^{*}$ & $7{,}85^{*}$ & $0{,}84^{***}$ & 808,9 \\
+    Louvain (viajes) & $21{,}40^{***}$ & $2{,}89^{***}$ & $0{,}32^{***}$ & $0{,}05^{*}$ & $8{,}85^{**}$ & $0{,}50^{*}$ & 815,9 \\
+    Louvain (distancias) & $20{,}64^{***}$ & $2{,}99^{***}$ & $0{,}31^{***}$ & $0{,}05^{**}$ & $7{,}62^{*}$ & $0{,}46^{**}$ & 815,3 \\
+    SBM & $21{,}28^{***}$ & $2{,}82^{***}$ & $0{,}31^{***}$ & $0{,}06^{**}$ & $11{,}08^{***}$ & $-0{,}32$ & 819,4 \\
+    \bottomrule
+  \end{tabular}
+
+  \footnotesize $^{***}p<0{,}001$, $^{**}p<0{,}01$, $^{*}p<0{,}05$, $^{\cdot}p<0{,}1$ (prueba de Wald).
+\end{table}
+
+$\lambda$ es significativo con todas las $W$ salvo la del SBM, y el AIC baja de 818,2
+hasta 803,4 con kNN 4 (Tabla~\ref{tab:sem}). Las cuatro W geográficas de pocas vecinas son
+las mejores (803--807), seguidas por las de la red (809--810) y las de grupos (815--816; con la del SBM el SEM no mejora al MCO).
+Con las W geográficas cambian los coeficientes: el km sube a 3,3 minutos y ser municipio
+baja de 11 a 4--5 minutos y deja de ser significativo. Las UTAM de los municipios están
+juntas, y el error espacial recoge lo que el MCO les atribuía por ser municipio.
+
+Como el SAR no mejora al MCO y el SEM sí, la dependencia espacial del tiempo de viaje no
+es un contagio entre zonas, sino factores no medidos que comparten las UTAM cercanas (vías,
+acceso a las troncales, congestión de un corredor). Y como el SEM ajusta mejor con las $W$
+geográficas que con las de la red o los grupos, esos factores son de cercanía física, no de
+intercambio de trabajadores.

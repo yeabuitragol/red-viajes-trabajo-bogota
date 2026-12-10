@@ -1,0 +1,1124 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+% Compilar con LuaLaTeX: latexmk -lualatex presentacion.tex
+
+% ---------- Idioma y fuentes ----------
+\usepackage[spanish,es-nodecimaldot]{babel}
+\usepackage{fontspec}
+\usepackage{booktabs}
+\usepackage[most]{tcolorbox}
+\graphicspath{{figuras/}}
+
+% Fuentes de la línea gráfica (archivos en ../fuentes)
+\defaultfontfeatures{Path=../fuentes/, Renderer=HarfBuzz}
+\setsansfont{Inter.ttf}[RawFeature={axis={wght=400}},
+  BoldFont=Inter.ttf, BoldFeatures={RawFeature={axis={wght=650}}},
+  ItalicFont=Inter-Italic.ttf, ItalicFeatures={RawFeature={axis={wght=400}}},
+  BoldItalicFont=Inter-Italic.ttf, BoldItalicFeatures={RawFeature={axis={wght=650}}}]
+\newfontfamily\fuentetitulo{Anton-Regular.ttf}
+\newfontfamily\fuentecifra{Fraunces-Italic.ttf}[RawFeature={axis={wght=600}}]
+\newfontfamily\fuentemono{SpaceMono-Regular.ttf}[BoldFont=SpaceMono-Bold.ttf]
+
+% ---------- Colores ----------
+\definecolor{crema}{HTML}{F2E9D8}
+\definecolor{vino}{HTML}{990320}
+\definecolor{cacao}{HTML}{3B2416}
+\definecolor{caramelo}{HTML}{8C5D33}
+\definecolor{rosa}{HTML}{FFD0CD}
+\definecolor{coral}{HTML}{C6655F}
+\definecolor{dorado}{HTML}{A67329}
+\definecolor{cremat}{HTML}{E8D9BF}
+% Nombres usados en el cuerpo de las diapositivas
+\colorlet{claro}{vino}
+\colorlet{medioclaro}{vino}
+\colorlet{medio}{caramelo}
+\colorlet{intenso}{vino}
+\colorlet{fondo}{crema}
+\colorlet{gris}{rosa}
+\colorlet{grisclaro}{caramelo}
+\colorlet{acento}{vino}
+\colorlet{pie}{caramelo}        % pie de página, subítems, notas
+\colorlet{textocifra}{cacao}   % texto dentro de las cajas de cifras
+\colorlet{fondocifra}{rosa}     % fondo de las cajas de cifras
+\definecolor{cuadricula}{HTML}{4A2F1E}
+
+% ---------- Tema ----------
+\setbeamercolor{background canvas}{bg=crema}
+\setbeamercolor{normal text}{fg=cacao,bg=crema}
+\setbeamercolor{structure}{fg=vino}
+\setbeamercolor{frametitle}{fg=vino}
+\setbeamercolor{item}{fg=coral}
+\setbeamercolor{alerted text}{fg=vino}
+\setbeamercolor{caption name}{fg=caramelo}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}{\raisebox{0.15ex}{\color{coral}\scriptsize$\blacktriangleright$}}
+\setbeamertemplate{itemize subitem}{\color{pie}--}
+\setbeamerfont{alerted text}{series=\bfseries}
+
+\setbeamertemplate{frametitle}{%
+  \vspace*{0.25cm}%
+  \hspace*{0.2cm}{\fuentetitulo\fontsize{19}{19}\selectfont\color{vino}\MakeUppercase{\insertframetitle}}\par
+  \vspace*{0.1cm}%
+  \hspace*{0.2cm}{\color{coral}\rule{2.2cm}{2pt}}%
+  \vspace*{-0.2cm}%
+}
+\setbeamertemplate{footline}{%
+  \hspace*{0.4cm}{\fuentemono\color{pie}\tiny RED DE VIAJES AL TRABAJO · EODH 2023}%
+  \hfill{\fuentemono\color{pie}\tiny\insertframenumber{} / \inserttotalframenumber}\hspace*{0.4cm}\vspace*{0.25cm}%
+}
+
+% Separador de sección: fondo vino, título en Anton (el segundo argumento ya no se usa)
+\newcommand{\seccion}[2]{%
+  \section{#1}%
+  {\setbeamercolor{background canvas}{bg=vino}%
+  \begin{frame}[plain]
+    \vfill
+    \hspace*{0.6cm}{\fuentemono\color{rosa}\small // PARTE \thesection}\\[0.3cm]
+    \hspace*{0.6cm}{\fuentetitulo\fontsize{40}{38}\selectfont\color{crema}\MakeUppercase{#1}}
+    \vfill
+  \end{frame}}
+}
+
+% Caja para figuras (fondo blanco, bordes redondeados)
+\newtcolorbox{figurabox}{enhanced, hbox, colback=white, colframe=white, arc=3mm,
+  boxrule=0pt, left=1mm, right=1mm, top=1mm, bottom=1mm}
+% Caja para cifras clave: rosa pálido, texto cacao
+\newtcolorbox{cifra}[1][]{enhanced, colback=fondocifra, colframe=acento, arc=2mm,
+  boxrule=0.6pt, left=2mm, right=2mm, top=1.5mm, bottom=1.5mm, coltext=textocifra,
+  before upper={\raggedright}, #1}
+% Estilo ficha: fondo cacao con cuadrícula fina, títulos en Space Mono.
+% Uso: {\estiloficha{ETIQUETA} \begin{frame}{Título} ... \end{frame}}
+\newcommand{\estiloficha}[1]{%
+  \def\etiquetaficha{#1}%
+  \setbeamertemplate{background}{%
+    \begin{tikzpicture}
+      \fill[cacao] (0,0) rectangle (\paperwidth,\paperheight);
+      \draw[cuadricula, line width=0.4pt, step=0.375cm] (0,0) grid (\paperwidth,\paperheight);
+    \end{tikzpicture}}%
+  \setbeamercolor{normal text}{fg=cremat}%
+  \usebeamercolor[fg]{normal text}%
+  \setbeamercolor{alerted text}{fg=coral}%
+  \colorlet{claro}{coral}\colorlet{medioclaro}{coral}\colorlet{medio}{rosa}%
+  \colorlet{intenso}{coral}\colorlet{acento}{coral}\colorlet{grisclaro}{cremat}%
+  \colorlet{pie}{cremat}\colorlet{gris}{cuadricula}\colorlet{textocifra}{crema}\colorlet{fondocifra}{cuadricula}%
+  \setbeamertemplate{frametitle}{%
+    \vspace*{0.3cm}%
+    \hspace*{0.2cm}{\fuentemono\small\color{coral}// \etiquetaficha}\par\vspace*{0.1cm}%
+    \hspace*{0.2cm}{\fuentemono\bfseries\fontsize{17}{19}\selectfont\color{crema}\insertframetitle}\par
+    \vspace*{0.1cm}}%
+  \setbeamertemplate{itemize items}{\color{coral}\fuentemono\small >}%
+}
+
+\newcommand{\grande}[1]{{\fuentecifra\color{vino}\LARGE #1}}
+
+% ---------- Portada ----------
+\title{¿Dónde trabajas y cómo llegas?}
+\subtitle{Red de viajes al trabajo y tiempo de viaje en Bogotá y su región (EODH 2023)}
+\author{Yeison Armando Buitrago López}
+\institute{Análisis de Redes · Maestría · Universidad Nacional de Colombia}
+\date{Diciembre de 2026}
+
+\begin{document}
+
+{\setbeamercolor{background canvas}{bg=vino}
+\begin{frame}[plain]
+  \vfill
+  {\fuentemono\color{rosa}\small // ANÁLISIS DE REDES}\\[0.4cm]
+  {\fuentetitulo\fontsize{36}{34}\selectfont\color{crema}\MakeUppercase{\inserttitle}}\\[0.4cm]
+  {\color{rosa}\large \insertsubtitle}\\[1cm]
+  {\color{crema}\insertauthor}\\[0.1cm]
+  {\color{rosa}\small \insertinstitute\ · \insertdate}
+  \vfill
+\end{frame}}
+
+% =====================================================================
+\seccion{Motivación y datos}{claro}
+
+\begin{frame}{La pregunta}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}\setlength{\itemsep}{0.6em}
+        \item Cada día hábil hay \alert{2,9 millones} de viajes al trabajo hacia Bogotá.
+        \item El empleo está en el centro y el norte; la vivienda, en la periferia.
+        \item El tiempo de viaje cambia con el \alert{estrato} y el \alert{modo}.
+      \end{itemize}
+      \vspace{0.5em}
+      \begin{cifra}
+        ¿Cómo se organizan los viajes al trabajo y qué dice esa organización sobre el
+        tiempo que la gente tarda en llegar, según su estrato y su modo?
+      \end{cifra}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \begin{figurabox}
+        \includegraphics[width=\textwidth]{tiempo_por_modo_nivel.png}
+      \end{figurabox}
+      {\scriptsize\color{grisclaro} Tiempo medio por estrato del hogar y modo (min), con los viajes expandidos.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Datos y red}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}\setlength{\itemsep}{0.5em}
+        \item \textbf{Encuesta de Movilidad 2023}: viajes con motivo trabajo y destino
+              Bogotá, expandidos con el factor $f_v$.
+        \item \textbf{Nodos}: 123 UTAM (Bogotá + Soacha, Mosquera, Chía, Funza, Madrid,
+              Cajicá).
+        \item \textbf{Aristas dirigidas} $i\to j$ con peso
+              $w_{ij}=\sum_{v\in(i\to j)} f_v$.
+        \item \textbf{Red gemela} de distancias: mismas aristas, peso en km.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{cifra}
+        \centering
+        \grande{123} UTAM \quad \grande{5.441} aristas\\[0.3em]
+        \grande{2,5 M} viajes expandidos\\[0.3em]
+        densidad \grande{0,36} \quad diámetro \grande{3}
+      \end{cifra}
+      \vspace{0.4em}
+      \begin{cifra}[colframe=medioclaro]
+        \small Tiempo medio de los viajes entre UTAM (expandidos): \textcolor{medioclaro}{\textbf{70 min}} en estrato bajo,
+        \textcolor{medioclaro}{\textbf{46}} en alto y \textcolor{medioclaro}{\textbf{92}} desde los
+        municipios.
+      \end{cifra}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\seccion{Red de viajes}{medioclaro}
+
+\begin{frame}{Densa, pero centro--periferia}
+  \begin{columns}[T]
+    \begin{column}{0.42\textwidth}
+      \begin{itemize}\setlength{\itemsep}{0.6em}
+        \item Hay viajes en el \alert{36\,\%} de los pares de UTAM.
+        \item El \alert{10\,\%} de las UTAM recibe el \alert{37\,\%} de los viajes.
+        \item Destinos: Chicó Lago, Chapinero, La Sabana, Las Nieves.
+        \item Orígenes: zonas de estrato bajo de Bosa, Suba, Kennedy y Ciudad Bolívar.
+        \item Los viajes salen de muchas zonas y llegan a pocas.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.56\textwidth}
+      \centering
+      \begin{figurabox}
+        \includegraphics[height=5.3cm,trim={200 0 0 205},clip]{red_grado_entrada.png}
+      \end{figurabox}
+      {\scriptsize\color{grisclaro} Viajes que llegan a cada UTAM.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Centralidad: autoridades y hubs}
+  \begin{columns}[T]
+    \begin{column}{0.3\textwidth}
+      \begin{itemize}\setlength{\itemsep}{0.6em}
+        \item \textbf{PageRank} y \textbf{autoridad}: los centros de empleo del centro y
+              el centro-norte.
+        \item \textbf{Hubs}: las zonas residenciales que les envían trabajadores (Suba,
+              Bosa, Kennedy).
+        \item PageRank, autoridad y fuerza de entrada coinciden ($\rho_s \geq 0{,}92$);
+              hub y autoridad casi no ($0{,}21$).
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \centering
+      \begin{figurabox}
+        \includegraphics[height=5.1cm,trim={250 0 150 100},clip]{centralidad_pagerank.png}
+      \end{figurabox}\par
+      {\scriptsize\color{grisclaro} PageRank}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \centering
+      \begin{figurabox}
+        \includegraphics[height=5.1cm,trim={250 0 150 100},clip]{centralidad_hub.png}
+      \end{figurabox}\par
+      {\scriptsize\color{grisclaro} Hubs}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{¿Coinciden las medidas de centralidad?}
+  \begin{columns}[T]
+    \begin{column}{0.62\textwidth}
+      \scriptsize
+      \setlength{\tabcolsep}{3pt}
+      \begin{tabular}{rllll}
+        \toprule
+         & Fuerza ent. & PageRank & Autoridad & Hub \\
+        \midrule
+         1 & \textcolor{medioclaro}{Chicó Lago} & \textcolor{medioclaro}{Chicó Lago} & \textcolor{medioclaro}{Chicó Lago} & El Rincón \\
+         2 & \textcolor{medioclaro}{Chapinero}  & \textcolor{medioclaro}{Chapinero}  & \textcolor{medioclaro}{Chapinero}  & Tibabuyes \\
+         3 & \textcolor{medioclaro}{La Sabana}  & \textcolor{medioclaro}{La Sabana}  & \textcolor{medioclaro}{La Sabana}  & Ismael Perdomo \\
+         4 & \textcolor{medioclaro}{Las Nieves} & \textcolor{medioclaro}{Las Nieves} & \textcolor{medioclaro}{Las Nieves} & Bosa Central \\
+         5 & Los Alcázares & Santa Bárbara & Restrepo      & Castilla \\
+         6 & Santa Bárbara & Teusaquillo   & Los Alcázares & El Lucero \\
+         7 & Restrepo      & Los Alcázares & Santa Bárbara & Bosa Occidental \\
+         8 & Bosa Central  & La Candelaria & Puente Aranda & Arborizadora \\
+         9 & Puente Aranda & Usaquén       & Bosa Central  & Los Cedros \\
+        10 & Teusaquillo   & El Refugio    & Usaquén       & Engativá \\
+        \bottomrule
+      \end{tabular}\\[0.3em]
+      {\scriptsize\color{grisclaro} Las 10 UTAM más altas en cada medida.}
+    \end{column}
+    \begin{column}{0.36\textwidth}
+      \begin{itemize}\setlength{\itemsep}{0.6em}
+        \item Fuerza de entrada, PageRank y autoridad tienen los \alert{mismos cuatro
+              primeros}: miden lo mismo (correlación de rangos $\geq 0{,}92$).
+        \item Los \alert{hubs} son otras UTAM: las que \emph{envían} trabajadores a esos
+              centros (correlación con autoridad: $0{,}21$).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Centralidad: PageRank y autoridad}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={250 0 150 100},clip]{centralidad_pagerank.png}\end{figurabox}\par
+      {\small PageRank}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={250 0 150 100},clip]{centralidad_autoridad.png}\end{figurabox}\par
+      {\small Autoridad}
+    \end{column}
+  \end{columns}
+  \vspace{0.2em}
+  \centering{\scriptsize\color{grisclaro} En oscuro, las 10 UTAM más altas: los centros de empleo del centro y el centro-norte.}
+\end{frame}
+
+\begin{frame}{Centralidad: hubs e intermediación}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={250 0 150 100},clip]{centralidad_hub.png}\end{figurabox}\par
+      {\small Hub}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={250 0 150 100},clip]{centralidad_inter.png}\end{figurabox}\par
+      {\small Intermediación}
+    \end{column}
+  \end{columns}
+  \vspace{0.2em}
+  \centering{\scriptsize\color{grisclaro} Hubs: la periferia residencial que envía trabajadores. Intermediación: zonas mixtas.}
+\end{frame}
+
+\begin{frame}{Cada estrato tiene su red; cada modo, no tanto}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \footnotesize
+      \begin{tabular}{lrrr}
+        \toprule
+        & Bajo & Medio & Alto \\
+        \midrule
+        \% al 10\,\% de destinos & 32,7 & 37,2 & \textcolor{medioclaro}{48,3} \\
+        km por viaje & \textcolor{medioclaro}{9,0} & 7,4 & 6,8 \\
+        Tiempo (min) & \textcolor{medioclaro}{70} & 59 & 46 \\
+        \bottomrule
+      \end{tabular}
+
+      \vspace{0.6em}
+      \begin{tabular}{lrrr}
+        \toprule
+        & T. público & Auto & Moto \\
+        \midrule
+        km por viaje & 10,0 & 8,0 & 9,2 \\
+        Tiempo (min) & \textcolor{medioclaro}{83} & 56 & 54 \\
+        \bottomrule
+      \end{tabular}
+
+      \vspace{0.3em}
+      {\scriptsize\color{grisclaro} Tiempo y km medios de los viajes entre UTAM, expandidos.}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \begin{itemize}\setlength{\itemsep}{0.5em}
+        \item \textbf{Por estrato}: destinos distintos (disimilitud bajo--alto
+              \alert{42\,\%}), el estrato alto más concentrado y con viajes más cortos.
+        \item \textbf{Por modo}: transporte público, auto y moto van a los
+              \alert{mismos destinos} (disimilitud 17--24\,\%).
+        \item Lo que cambia entre modos es el \alert{costo}: 83 min en transporte
+              público.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{¿Cómo medimos si dos redes son distintas? Disimilitud de Duncan}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \begin{cifra}[halign=center]
+        $D = \dfrac{1}{2}\displaystyle\sum_j \lvert p_j - q_j \rvert \times 100$
+      \end{cifra}
+      \small
+      \begin{itemize}\setlength{\itemsep}{0.3em}
+        \item $p_j$: \% de los viajes de la red 1 que llegan a la UTAM $j$
+              ($p_j = s^{\text{ent}}_j / \sum_k s^{\text{ent}}_k$).
+        \item $q_j$: lo mismo en la red 2.
+        \item $D$ = \% de los viajes de una red que habría que \alert{mover de destino} para
+              que se repartiera igual que la otra. 0: iguales; 100: sin destinos en común.
+        \item Para los orígenes se usa la fuerza de salida.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{cifra}[colframe=medioclaro]
+        \textcolor{medioclaro}{\bfseries Ejemplo con 3 UTAM}\\[0.3em]
+        \small
+        \begin{tabular}{lrrr}
+          & A & B & C \\
+          \midrule
+          Red 1 & 50\,\% & 30\,\% & 20\,\% \\
+          Red 2 & 20\,\% & 30\,\% & 50\,\% \\
+          $\lvert p-q\rvert$ & 30 & 0 & 30 \\
+        \end{tabular}\\[0.3em]
+        $D = \tfrac12(30+0+30) = 30$\,\%: hay que mover 30 de cada 100 viajes
+        de A a C.
+      \end{cifra}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Disimilitud entre las redes por estrato}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \centering\small
+      \begin{tabular}{lrrrr}
+        \toprule
+         & Bajo & Medio & Alto & Mun. \\
+        \midrule
+        Bajo      & --    & 18,5  & \textcolor{medioclaro}{41,6}  & 24,5 \\
+        Medio     & 65,2  & --    & 32,9  & 24,1 \\
+        Alto      & \textcolor{medioclaro}{89,3}  & 81,5  & --    & 47,2 \\
+        Municipio & 100   & 100   & 100   & -- \\
+        \bottomrule
+      \end{tabular}\\[0.3em]
+      {\scriptsize\color{grisclaro} Arriba de la diagonal: destinos. Abajo: orígenes (\%).}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \begin{itemize}\setlength{\itemsep}{0.5em}
+        \item \textbf{Orígenes}: bajo y alto casi no comparten zonas (\alert{89\,\%}):
+              viven en partes distintas de la ciudad.
+        \item \textbf{Destinos}: comparten más, pero el 42\,\% de los viajes del estrato
+              bajo tendría que ir a otra UTAM para parecerse al alto.
+        \item Los municipios no comparten orígenes con nadie (100\,\%).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Redes por estrato: adónde llegan (1/2)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_estrato_bajo_entrada.png}\end{figurabox}\par
+      {\small Bajo (1--2)}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_estrato_medio_entrada.png}\end{figurabox}\par
+      {\small Medio (3--4)}
+    \end{column}
+  \end{columns}
+  \vspace{0.2em}
+  \centering{\scriptsize\color{grisclaro} Tamaño del nodo: grado de entrada; color: viajes que llegan.}
+\end{frame}
+
+\begin{frame}{Redes por estrato: adónde llegan (2/2)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_estrato_alto_entrada.png}\end{figurabox}\par
+      {\small Alto (5--6)}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_estrato_municipio_entrada.png}\end{figurabox}\par
+      {\small Municipios}
+    \end{column}
+  \end{columns}
+  \vspace{0.2em}
+  \centering{\scriptsize\color{grisclaro} El estrato alto llega a menos UTAM y se concentra en el centro-norte.}
+\end{frame}
+
+\begin{frame}{Redes por estrato: de dónde salen (1/2)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_estrato_bajo_salida.png}\end{figurabox}\par
+      {\small Bajo (1--2)}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_estrato_medio_salida.png}\end{figurabox}\par
+      {\small Medio (3--4)}
+    \end{column}
+  \end{columns}
+  \vspace{0.2em}
+  \centering{\scriptsize\color{grisclaro} Tamaño del nodo: grado de salida; color: viajes que salen.}
+\end{frame}
+
+\begin{frame}{Redes por estrato: de dónde salen (2/2)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_estrato_alto_salida.png}\end{figurabox}\par
+      {\small Alto (5--6)}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_estrato_municipio_salida.png}\end{figurabox}\par
+      {\small Municipios}
+    \end{column}
+  \end{columns}
+  \vspace{0.2em}
+  \centering{\scriptsize\color{grisclaro} Cada estrato sale de una parte distinta de la ciudad: el bajo del sur y el occidente, el alto del norte.}
+\end{frame}
+
+\begin{frame}{Disimilitud entre las redes por modo}
+  \begin{columns}[T]
+    \begin{column}{0.54\textwidth}
+      \centering\small
+      \setlength{\tabcolsep}{4pt}
+      \begin{tabular}{lrrrrr}
+        \toprule
+         & TP & Auto & Moto & Bici & Pie \\
+        \midrule
+        TP    & --   & \textcolor{medioclaro}{17,1} & \textcolor{medioclaro}{16,8} & 26,8 & 33,7 \\
+        Auto  & 39,7 & --   & 23,5 & 31,9 & 38,3 \\
+        Moto  & 18,1 & 37,1 & --   & 25,4 & 34,9 \\
+        Bici  & 33,7 & 45,1 & 32,9 & --   & 32,1 \\
+        Pie   & 29,6 & 45,3 & 34,7 & 34,0 & -- \\
+        \bottomrule
+      \end{tabular}\\[0.3em]
+      {\scriptsize\color{grisclaro} Arriba de la diagonal: destinos. Abajo: orígenes (\%).}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{itemize}\setlength{\itemsep}{0.5em}
+        \item Transporte público, auto y moto llegan a los \alert{mismos destinos}
+              (17--24\,\%).
+        \item El auto \alert{sale de zonas distintas}: su disimilitud de orígenes con los
+              demás modos va de 37 a 45\,\%.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Redes por modo: adónde llegan (1/3)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_modo_transporte_publico_entrada.png}\end{figurabox}\par
+      {\small Transporte público}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_modo_auto_entrada.png}\end{figurabox}\par
+      {\small Auto}
+    \end{column}
+  \end{columns}
+  \vspace{0.2em}
+  \centering{\scriptsize\color{grisclaro} Tamaño del nodo: grado de entrada; color: viajes que llegan.}
+\end{frame}
+
+\begin{frame}{Redes por modo: adónde llegan (2/3)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_modo_moto_entrada.png}\end{figurabox}\par
+      {\small Moto}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_modo_bicicleta_entrada.png}\end{figurabox}\par
+      {\small Bicicleta}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Redes por modo: adónde llegan (3/3)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_modo_a_pie_entrada.png}\end{figurabox}\par
+      {\small A pie}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_grado_entrada.png}\end{figurabox}\par
+      {\small Todos los modos}
+    \end{column}
+  \end{columns}
+  \vspace{0.2em}
+  \centering{\scriptsize\color{grisclaro} La caminata y la bicicleta forman redes más locales.}
+\end{frame}
+
+\begin{frame}{Redes por modo: de dónde salen (1/3)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_modo_transporte_publico_salida.png}\end{figurabox}\par
+      {\small Transporte público}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_modo_auto_salida.png}\end{figurabox}\par
+      {\small Auto}
+    \end{column}
+  \end{columns}
+  \vspace{0.2em}
+  \centering{\scriptsize\color{grisclaro} Tamaño del nodo: grado de salida; color: viajes que salen.}
+\end{frame}
+
+\begin{frame}{Redes por modo: de dónde salen (2/3)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_modo_moto_salida.png}\end{figurabox}\par
+      {\small Moto}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_modo_bicicleta_salida.png}\end{figurabox}\par
+      {\small Bicicleta}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Redes por modo: de dónde salen (3/3)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_modo_a_pie_salida.png}\end{figurabox}\par
+      {\small A pie}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio,trim={200 0 0 205},clip]{red_grado_salida.png}\end{figurabox}\par
+      {\small Todos los modos}
+    \end{column}
+  \end{columns}
+  \vspace{0.2em}
+  \centering{\scriptsize\color{grisclaro} El auto sale de zonas distintas a las de los demás modos (disimilitud de orígenes de 37 a 45\,\%).}
+\end{frame}
+
+\begin{frame}{Mismo modo, distinto estrato}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \centering\footnotesize
+      \setlength{\tabcolsep}{3pt}
+      \begin{tabular}{lrrr}
+        \toprule
+        Modo & Bajo--Medio & Bajo--Alto & Medio--Alto \\
+        \midrule
+        Transporte público & 19,4 & \textcolor{medioclaro}{42,9} & 40,7 \\
+        Auto               & 39,1 & \textcolor{medioclaro}{57,8} & 37,9 \\
+        Moto               & 27,7 & --   & --   \\
+        Bicicleta          & 38,7 & --   & --   \\
+        A pie              & 45,8 & --   & --   \\
+        \bottomrule
+      \end{tabular}\\[0.3em]
+      {\scriptsize\color{grisclaro} Disimilitud de destinos (\%). --: celda con menos de 150 encuestados.}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \begin{itemize}\setlength{\itemsep}{0.5em}
+        \item Con el mismo modo, el estrato sí cambia el destino.
+        \item En transporte público, bajo--alto \alert{43\,\%}; en auto, \alert{58\,\%}.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\seccion{Red de distancias}{medio}
+
+\begin{frame}{La distancia decide qué conexiones existen}
+  \begin{columns}[T]
+    \begin{column}{0.44\textwidth}
+      \begin{cifra}
+        \small
+        \begin{tabular}{lr}
+          Distancia & \% pares con viajes \\
+          \midrule
+          $<2$ km   & \textcolor{claro}{83} \\
+          2--5 km   & 63 \\
+          5--10 km  & 44 \\
+          10--20 km & 30 \\
+          $>20$ km  & \textcolor{claro}{16} \\
+        \end{tabular}
+      \end{cifra}
+      \begin{itemize}\setlength{\itemsep}{0.4em}
+        \item Viaje medio: \alert{8,7 km}. La distancia decide \alert{qué pares se conectan}.
+        \item En transporte público la velocidad es \alert{7--8 km/h} en todos los
+              estratos: el estrato bajo tarda más porque \alert{viaja más lejos}.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.54\textwidth}
+      \begin{figurabox}
+        \includegraphics[width=\textwidth]{dist_mapas.png}
+      \end{figurabox}
+      {\scriptsize\color{grisclaro} km medio al salir (residentes) y al llegar (trabajadores).}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{¿Qué tan lejos se viaja?}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \begin{figurabox}
+        \includegraphics[width=\linewidth]{dist_hist.png}
+      \end{figurabox}\par
+      {\scriptsize\color{grisclaro} Distancia en línea recta entre las UTAM. Izquierda: cada arista cuenta
+      igual. Derecha: cada viaje expandido cuenta.}
+    \end{column}
+    \begin{column}{0.36\textwidth}
+      \begin{itemize}\setlength{\itemsep}{0.5em}
+        \item Un viaje recorre en promedio \alert{8,7 km} (mediana 7,9).
+        \item Por arista, 9,9 km: los pares \alert{cercanos} concentran más viajes.
+        \item Uno de cada diez viajes pasa de 16,5 km.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Red de distancias por estrato (1/2)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio]{dist_red_nivel_bajo.png}\end{figurabox}\par
+      {\small Bajo: 9,0 km · 7,7 km/h}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio]{dist_red_nivel_medio.png}\end{figurabox}\par
+      {\small Medio: 7,4 km · 7,5 km/h}
+    \end{column}
+  \end{columns}
+  \vspace{0.2em}
+  \centering{\scriptsize\color{grisclaro} Color de la arista: km; grosor: viajes. Km y velocidad medios de los viajes expandidos.}
+\end{frame}
+
+\begin{frame}{Red de distancias por estrato (2/2)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio]{dist_red_nivel_alto.png}\end{figurabox}\par
+      {\small Alto: 6,8 km · 8,8 km/h}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio]{dist_red_nivel_municipio.png}\end{figurabox}\par
+      {\small Municipios: 14,7 km · 9,5 km/h}
+    \end{column}
+  \end{columns}
+  \vspace{0.2em}
+  \centering{\scriptsize\color{grisclaro} El estrato alto viaja más corto y algo más rápido; los municipios, mucho más lejos.}
+\end{frame}
+
+\begin{frame}{Red de distancias por modo (1/3)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio]{dist_red_modo_transporte_publico.png}\end{figurabox}\par
+      {\small Transporte público: 10,0 km · 7,3 km/h}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio]{dist_red_modo_auto.png}\end{figurabox}\par
+      {\small Auto: 8,0 km · 8,5 km/h}
+    \end{column}
+  \end{columns}
+  \vspace{0.2em}
+  \centering{\scriptsize\color{grisclaro} Color de la arista: km; grosor: viajes. Velocidad en línea recta: incluye todo el viaje (caminar, esperar, transbordar).}
+\end{frame}
+
+\begin{frame}{Red de distancias por modo (2/3)}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio]{dist_red_modo_moto.png}\end{figurabox}\par
+      {\small Moto: 9,2 km · 10,2 km/h}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{figurabox}\includegraphics[height=5.0cm,width=0.95\linewidth,keepaspectratio]{dist_red_modo_bicicleta.png}\end{figurabox}\par
+      {\small Bicicleta: 6,7 km · 8,4 km/h}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Red de distancias por modo (3/3)}
+  \centering
+  \begin{figurabox}\includegraphics[height=4.6cm,keepaspectratio]{dist_red_modo_a_pie.png}\end{figurabox}\par
+  {\small A pie: 4,8 km}\\[0.3em]
+  {\scriptsize\color{grisclaro} No se muestra la velocidad a pie: con la distancia en línea recta entre UTAM y la duración redondeada da 8,5\,km/h, poco realista para caminar.}
+\end{frame}
+
+% =====================================================================
+\seccion{Comunidades y bloques}{claro}
+
+\begin{frame}{Louvain: tres zonas, no mercados separados}
+  \begin{columns}[T]
+    \begin{column}{0.42\textwidth}
+      \begin{itemize}\setlength{\itemsep}{0.4em}\small
+        \item Viajes: \alert{3 comunidades}: norte, suroriente--centro y
+              suroccidente--centro occidente.
+        \item Distancias ($1/$km): 5 comunidades, que se agrupan en norte,
+              sur--centro occidente y suroriente. El \alert{centro expandido} recibe
+              3,9 veces lo que envía.
+        \item Las dos particiones se parecen (ARI 0,49).
+      \end{itemize}
+      \vspace{0.3em}
+      \begin{cifra}[colframe=claro]
+        \scriptsize Modularidad = peso dentro de las comunidades \emph{menos} el esperado
+        al azar. Con \alert{0,19} retienen poco más que el azar: no hay mercados
+        laborales separados.
+      \end{cifra}
+    \end{column}
+    \begin{column}{0.56\textwidth}
+      \begin{figurabox}
+        \includegraphics[width=\textwidth]{comunidades_mapas.png}
+      \end{figurabox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{SBM: bloques por papel}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}\setlength{\itemsep}{0.5em}
+        \item \textbf{SBM de Bernoulli}, 7 bloques (ICL).
+        \item Agrupa por \alert{papel}, no por zona: de la periferia que casi no recibe
+              (E/S 0,08) al \alert{núcleo de empleo} (6 UTAM, E/S 8,1).
+        \item Coincide poco con Louvain (ARI 0,15): Louvain junta zonas que se
+              intercambian viajes; el SBM, UTAM que se conectan igual con el resto.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \begin{figurabox}
+        \centering
+        \includegraphics[height=5.7cm]{sbm_mapa.png}
+      \end{figurabox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{SBM: ¿estrato o papel?}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \scriptsize
+      \setlength{\tabcolsep}{3pt}
+      \begin{tabular}{rrrrrl}
+        \toprule
+        Bloque & UTAM & E/S & \% bajo & \% alto & Localidades \\
+        \midrule
+        7 & 15 & \textcolor{medioclaro}{0,08} & 13 & 13 & Soacha, Mosquera, Suba \\
+        1 & 32 & 0,26 & 88 & 0  & Ciudad Bolívar, Usme, Kennedy \\
+        4 & 15 & 0,50 & 73 & 7  & Usaquén, Suba, Engativá \\
+        3 & 20 & 0,85 & 35 & 0  & Kennedy, Puente Aranda, A. Nariño \\
+        6 & 26 & 1,97 & 8  & 12 & Suba, Engativá, Fontibón \\
+        2 & 9  & 2,11 & 11 & 0  & Teusaquillo, Engativá, Fontibón \\
+        5 & 6  & \textcolor{medioclaro}{8,14} & 17 & 17 & Chapinero, B. Unidos, Los Mártires \\
+        \bottomrule
+      \end{tabular}\\[0.3em]
+      {\scriptsize\color{grisclaro} E/S: viajes que llegan / viajes que salen. \% bajo y \% alto: UTAM del
+      bloque con ese estrato predominante.}
+    \end{column}
+    \begin{column}{0.37\textwidth}
+      \begin{itemize}\setlength{\itemsep}{0.5em}
+        \item Separa sobre todo por \alert{papel}: de bloques que envían (E/S $<1$) a
+              bloques que reciben (E/S $>1$).
+        \item El estrato va en parte con el papel: los bloques residenciales 1 y 4 son
+              de estrato bajo (88 y 73\,\%), pero el 7 (municipios y bordes) no.
+        \item Los bloques de empleo mezclan estratos.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{¿Ajusta el SBM? 100 redes simuladas}
+  \begin{columns}[T]
+    \begin{column}{0.36\textwidth}
+      \begin{itemize}\setlength{\itemsep}{0.5em}
+        \item Se simulan 100 redes con las probabilidades entre bloques.
+        \item ¿Cae la red observada dentro del 95\,\% de las simuladas?
+        \item Grado esperado vs.\ observado: correlación \alert{0,94} (entrada) y 0,78
+              (salida).
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.6\textwidth}
+      \centering\small\setlength{\tabcolsep}{4pt}
+      \begin{tabular}{lrrc}
+        \toprule
+        Medida & Observada & Simuladas 95\,\% & ¿Dentro? \\
+        \midrule
+        Densidad          & 0,363 & 0,356--0,369 & Sí \\
+        Transitividad     & 0,675 & 0,665--0,684 & Sí \\
+        Reciprocidad      & 0,378 & 0,320--0,352 & \textcolor{claro}{No} \\
+        DE grado sal.     & 14,8  & 11,6--13,0   & \textcolor{claro}{No} \\
+        DE grado ent.     & 30,4  & 28,2--29,5   & \textcolor{claro}{No} \\
+        Máx. grado ent.   & 119  & 109--115     & \textcolor{claro}{No} \\
+        \bottomrule
+      \end{tabular}
+      \begin{cifra}[colframe=claro]
+        \small Reproduce densidad y transitividad, pero \alert{no} la reciprocidad ni
+        las diferencias dentro de cada bloque.
+      \end{cifra}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\seccion{Tiempo de viaje}{medioclaro}
+
+\begin{frame}{Diez matrices de vecindad W}
+  \begin{columns}[T]
+    \begin{column}{0.4\textwidth}
+      Diez $W$ en tres familias:
+      \begin{itemize}\setlength{\itemsep}{0.5em}
+        \item \textbf{kNN, queen, rook}: pocas vecinas, todas cerca.
+        \item \textbf{Distancia inversa}: todas son vecinas; pesan más las cercanas.
+        \item \textbf{Flujos / red de distancias}: vecinas = UTAM con viajes entre sí;
+              unen la periferia con el centro.
+        \item \textbf{Louvain, SBM}: vecinas = todas las UTAM del mismo color.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.56\textwidth}
+      \begin{figurabox}
+        \centering
+        \includegraphics[height=5.9cm]{w_grafos.png}
+      \end{figurabox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{I de Moran: ¿el tiempo de una UTAM se parece al de sus vecinas?}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \begin{cifra}[halign=center]
+        $I = \dfrac{\sum_i \sum_j w_{ij}\,(y_i-\bar y)(y_j-\bar y)}{\sum_i (y_i-\bar y)^2}$
+      \end{cifra}
+      \small
+      \begin{itemize}\setlength{\itemsep}{0.3em}
+        \item $y_i$: \alert{tiempo medio del viaje al trabajo de los residentes} de la UTAM
+              $i$ (viajes expandidos).
+        \item $w_{ij}$: peso de la vecina $j$ en la $W$ (cada fila suma 1).
+        \item Es como una correlación entre el tiempo de cada UTAM y el
+              \alert{promedio de sus vecinas}.
+        \item $I>0$: altos junto a altos y bajos junto a bajos. $I<0$: se mezclan.
+              Sin dependencia, $I \approx -0{,}008$.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.41\textwidth}
+      \begin{figurabox}
+        \includegraphics[width=\linewidth]{tiempo_origen.png}
+      \end{figurabox}\par
+      {\scriptsize\color{grisclaro} Tiempo medio por UTAM de origen: el sur, el occidente y los municipios
+      tardan más, y están juntos.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{I de Moran: resultados}
+  \begin{columns}[T]
+        \begin{column}{0.5\textwidth}
+      \centering\small
+      \begin{tabular}{lr}
+        \toprule
+        $W$ & I de Moran \\
+        \midrule
+        Rook / Queen      & \textcolor{medioclaro}{0,71 / 0,69} \\
+        kNN 4 / kNN 6     & 0,61 / 0,56 \\
+        SBM               & 0,59 \\
+        Distancia inversa & 0,17 \\
+        Red de distancias & 0,07 \\
+        Louvain (viajes)  & 0,05 \\
+        Flujos            & \textcolor{medioclaro}{$-0{,}08$ (n.s.)} \\
+        \bottomrule
+      \end{tabular}\\[0.3em]
+      {\scriptsize\color{grisclaro} Tiempo medio de cada UTAM con los viajes expandidos.}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \vspace{1.2cm}
+      \begin{cifra}[colframe=medioclaro]
+        \small El tiempo se parece entre \alert{vecinas geográficas} y
+        \alert{no} entre UTAM que intercambian trabajadores.
+      \end{cifra}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Modelo por UTAM: fórmula y lectura}
+  \begin{cifra}[halign=center]
+    \small
+    $\bar t_i = \beta_0 + \beta_1\,\text{km}_i + \beta_2\,\text{\%TP}_i + \beta_3\,\text{\%bajo}_i
+    + \beta_4\,\text{municipio}_i + \varepsilon_i$ \quad (MCO, 123 UTAM, $R^2=0{,}86$)
+  \end{cifra}
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lp{5.2cm}rp{5.8cm}}
+    \toprule
+    & Variable de la UTAM $i$ & Coef. & Lectura \\
+    \midrule
+    $\beta_0$ & Intercepto & 22,1 & Punto de partida; no se interpreta solo. \\
+    $\beta_1$ & km medio de los viajes de sus residentes & 2,80 & 1 km más de viaje medio: \alert{+2,8 min}. \\
+    $\beta_2$ & \% de sus viajes en transporte público & 0,30 & 10 puntos más de TP: \alert{+3 min}. \\
+    $\beta_3$ & \% de sus hogares de estrato bajo & 0,06 & 10 puntos más: +0,6 min. \\
+    $\beta_4$ & Es municipio (1) o no (0) & 11,0 & Ser municipio: +11 min. \\
+    \bottomrule
+  \end{tabular}\\[0.3em]
+  {\scriptsize\color{grisclaro} $\bar t_i$: tiempo medio al trabajo de los residentes de la UTAM $i$ (viajes expandidos). Coeficientes del MCO; la siguiente diapositiva los compara con el SAR y el SEM.}
+\end{frame}
+
+{\estiloficha{MODELOS}
+\begin{frame}{SAR frente a SEM}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{cifra}[colframe=medioclaro]
+        \textcolor{medioclaro}{\textbf{SAR}}: $y=\rho Wy+X\beta+\varepsilon$\\[0.2em]
+        \small Contagio: el tiempo de una UTAM depende del de sus vecinas.\\
+        $\rho$ \alert{no significativo} con ninguna $W$; efectos indirectos n.s.
+      \end{cifra}
+      \vspace{0.3em}
+      \begin{cifra}[colframe=medio]
+        \textcolor{medio}{\textbf{SEM}}: $y=X\beta+u,\ u=\lambda Wu+\varepsilon$\\[0.2em]
+        \small Factores no medidos comunes a UTAM cercanas (vías, troncales).\\
+        $\lambda=0{,}51$ con kNN 4: \alert{AIC 803 frente a 818} del MCO.
+      \end{cifra}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \small
+      \begin{tabular}{lrrr}
+        \toprule
+        & MCO & SAR & SEM \\
+        & & kNN 4 & kNN 4 \\
+        \midrule
+        km           & 2,80 & 2,69 & \textcolor{medio}{3,37} \\
+        \% TP        & 0,30 & 0,30 & 0,30 \\
+        \% bajo      & 0,06 & 0,05 & 0,04 \\
+        Municipio    & 11,0 & 9,6 & 5,1 (n.s.) \\
+        $\rho$ / $\lambda$ & -- & 0,08 & \textcolor{medio}{0,51} \\
+        AIC          & 818,2 & 819,0 & \textcolor{medio}{803,4} \\
+        \bottomrule
+      \end{tabular}
+
+      \vspace{0.6em}
+      La dependencia espacial \alert{no es contagio}: está en el error.
+    \end{column}
+  \end{columns}
+\end{frame}}
+
+\begin{frame}{¿Qué modelo explica mejor el tiempo de viaje?}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{cifra}[colframe=medioclaro]
+        \textcolor{medioclaro}{\textbf{El mejor: SEM con kNN 4}}\\[0.2em]
+        \small AIC 803,4 frente a 818,2 del MCO. Las $W$ geográficas de pocas vecinas
+        ganan; las de la red y de los grupos ajustan peor; el SAR no mejora al MCO.
+      \end{cifra}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}\setlength{\itemsep}{0.6em}
+        \item Entre zonas se explica casi todo: \alert{86\,\%}.
+        \item Cada km de viaje medio: \alert{+3 min}; cada 10 puntos de transporte
+              público: \alert{+3 min}.
+        \item Para el tiempo importa \alert{dónde está} la UTAM, no con quién intercambia
+              trabajadores.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\seccion{Conclusiones}{medio}
+
+\begin{frame}{El hecho central: estrato y modo}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{cifra}[colframe=medioclaro]
+        \textcolor{medioclaro}{\bfseries Por estrato}\\[0.3em]
+        \small Bajo \alert{65} min · Medio 54 · Alto \alert{45} · Municipios
+        \alert{93}
+      \end{cifra}
+      \begin{cifra}[colframe=claro]
+        \textcolor{claro}{\bfseries Por modo}\\[0.3em]
+        \small Transporte público \alert{82} min · Auto 55 · Moto 53 · Bici 44 · A pie 28
+      \end{cifra}
+      \begin{cifra}[colframe=medio]
+        \textcolor{medio}{\bfseries Mismo modo, distinto estrato}\\[0.3em]
+        \small En transporte público: bajo 86 min · medio 71 · alto 61
+      \end{cifra}
+      \vspace{-0.3em}{\scriptsize\color{grisclaro} Tiempos medios con los viajes expandidos.}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \vspace{0.6em}
+      {\small Estrato bajo en transporte público}\\[0.2em]
+      {\fontsize{40}{44}\selectfont\bfseries\textcolor{medioclaro}{86 min}}\\[0.8em]
+      {\small Estrato alto en auto}\\[0.2em]
+      {\fontsize{40}{44}\selectfont\bfseries\textcolor{claro}{44 min}}\\[0.8em]
+      \small Casi el \alert{doble}. El 48\,\% del estrato bajo va en transporte público;
+      el 49\,\% del estrato alto, en auto.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Dos capas de desigualdad}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{cifra}[colframe=medioclaro, equal height group=capas]
+        \textcolor{medioclaro}{\Large\bfseries Dónde se vive}\\[0.4em]
+        \small Los hogares de estrato bajo y de los municipios viven lejos de los centros de
+        empleo: en transporte público recorren 10,4 km frente a 8,0 del estrato alto, a la
+        misma velocidad.
+      \end{cifra}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{cifra}[colframe=claro, equal height group=capas]
+        \textcolor{claro}{\Large\bfseries Cómo se viaja}\\[0.4em]
+        \small El transporte público es el modo más lento (82 min), y lo usa el 48\,\% del
+        estrato bajo frente al 22\,\% del alto.
+      \end{cifra}
+    \end{column}
+  \end{columns}
+  \vspace{0.8em}
+  \centering \textbf{La red describe la ciudad: dónde están las zonas residenciales y los centros de empleo, y cómo cambia según el estrato. El tiempo de viaje lo explican la geografía y el modo.}
+\end{frame}
+
+{\estiloficha{LIMITACIONES}
+\begin{frame}{Limitaciones y trabajo futuro}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Limitaciones}
+      \begin{itemize}\setlength{\itemsep}{0.4em}
+        \item Las aristas dependen de la muestra (grado--encuestados 0,90).
+        \item Duración reportada y redondeada (30, 45, 60\ldots).
+        \item Distancia en línea recta, no por la red vial.
+        \item Viajes dentro de la misma UTAM (12,5\,\%) fuera de la red.
+        \item Asociaciones, no efectos causales.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Trabajo futuro}
+      \begin{itemize}\setlength{\itemsep}{0.4em}
+        \item \alert{Modelo por persona}: cuánto pesa el modo a igual estrato, distancia y
+              zona, y si el tipo de zona donde se trabaja agrega algo.
+        \item \alert{Tiempo de espera}: qué parte del viaje en transporte público es
+              espera y no recorrido.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}}
+
+{\setbeamercolor{background canvas}{bg=vino}
+\begin{frame}[plain]
+  \vfill
+  \centering
+  {\fuentetitulo\fontsize{48}{46}\selectfont\color{crema}¡GRACIAS!}\\[0.5cm]
+  {\color{rosa}\large Preguntas y comentarios}
+  \vfill
+\end{frame}}
+
+\end{document}

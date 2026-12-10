@@ -1,0 +1,605 @@
+\section{Red de viajes}
+\label{sec:red-viajes}
+
+\subsection{Medidas generales}
+
+La red tiene 123 UTAM y 5.441 aristas (Tabla~\ref{tab:medidas}). Es densa (0,36) y
+compacta: entre dos UTAM hay en promedio 1,6 pasos y nunca más de 3. Es asimétrica: la
+reciprocidad, la proporción de aristas $i \to j$ cuya arista contraria $j \to i$ también
+existe, es 0,38 y el grado de entrada va de 0 a 119, mientras que el de salida va de
+8 a 80. El 10\,\% de las UTAM que más reciben atrae el 36,7\,\% de los viajes; las 12 UTAM
+de los municipios solo envían.
+
+\begin{table}[H]
+  \centering
+  \caption{Medidas de la red de viajes (UTAM, área de estudio)}
+  \label{tab:medidas}
+  \begin{tabular}{lr}
+    \toprule
+    Medida & Valor \\
+    \midrule
+    Nodos                                         & 123 \\
+    Aristas                                       & 5.441 \\
+    Viajes (expandidos)                           & 2.490.967 \\
+    Densidad                                      & 0,36 \\
+    Grado medio $\langle k \rangle$               & 44,2 \\
+    Fuerza media $\langle s \rangle$ (viajes)     & 20.252 \\
+    Reciprocidad                                  & 0,38 \\
+    Transitividad global                          & 0,68 \\
+    Camino medio (pasos)                          & 1,62 \\
+    Diámetro (pasos)                              & 3 \\
+    Grado de entrada (mín.--máx.)                 & 0--119 \\
+    Grado de salida (mín.--máx.)                  & 8--80 \\
+    \% de viajes que llegan al 10\,\% de las UTAM & 36,7 \\
+    UTAM que solo envían (grado de entrada 0)     & 12 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Centros de empleo y zonas residenciales}
+
+Los principales destinos están en el centro y el centro-norte: Chicó Lago recibe el
+6,7\,\% de los viajes, desde 119 UTAM, y le siguen Chapinero, La Sabana y Las Nieves
+(Tabla~\ref{tab:top-entrada}, Figura~\ref{fig:red-entrada}). Los principales orígenes son
+zonas residenciales de estrato bajo de la periferia, en Bosa, Suba y Ciudad Bolívar, y
+ninguna envía más del 3,2\,\% (Tabla~\ref{tab:top-salida}, Figura~\ref{fig:red-salida}).
+Los viajes salen de muchas zonas y llegan a pocas.
+
+\begin{table}[H]
+  \centering
+  \caption{UTAM que más trabajadores reciben (fuerza de entrada)}
+  \label{tab:top-entrada}
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{llllrrr}
+    \toprule
+    UTAM & Nombre & Localidad & Estrato & Grado & Viajes & \% del total \\
+    \midrule
+    UTAM97  & Chicó Lago     & Chapinero      & Alto (5--6)  & 119 & 165.874 & 6,7 \\
+    UTAM99  & Chapinero      & Chapinero      & Medio (3--4) & 115 & 111.329 & 4,5 \\
+    UTAM102 & La Sabana      & Los Mártires   & Medio (3--4) & 103 & 102.899 & 4,1 \\
+    UTAM93  & Las Nieves     & Santa Fe       & Bajo (1--2)  & 111 &  95.216 & 3,8 \\
+    UTAM98  & Los Alcázares  & Barrios Unidos & Medio (3--4) & 106 &  55.742 & 2,2 \\
+    UTAM16  & Santa Bárbara  & Usaquén        & Alto (5--6)  &  97 &  53.683 & 2,2 \\
+    UTAM38  & Restrepo       & Antonio Nariño & Medio (3--4) &  84 &  52.341 & 2,1 \\
+    UTAM85  & Bosa Central   & Bosa           & Bajo (1--2)  &  56 &  48.379 & 1,9 \\
+    UTAM111 & Puente Aranda  & Puente Aranda  & Medio (3--4) &  86 &  48.138 & 1,9 \\
+    UTAM101 & Teusaquillo    & Teusaquillo    & Medio (3--4) & 100 &  47.380 & 1,9 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth,trim={200 0 0 205},clip]{red_grado_entrada.png}
+  \caption{Red de viajes al trabajo. Tamaño del nodo: grado de entrada; color: viajes
+  que llegan; grosor de la arista: viajes.}
+  \label{fig:red-entrada}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{UTAM que más trabajadores envían (fuerza de salida)}
+  \label{tab:top-salida}
+  \small
+  \begin{tabular}{llllrrr}
+    \toprule
+    UTAM & Nombre & Localidad & Estrato & Grado & Viajes & \% del total \\
+    \midrule
+    UTAM85 & Bosa Central    & Bosa           & Bajo (1--2)  & 52 & 80.745 & 3,2 \\
+    UTAM71 & Tibabuyes       & Suba           & Bajo (1--2)  & 41 & 69.182 & 2,8 \\
+    UTAM28 & El Rincón       & Suba           & Bajo (1--2)  & 38 & 68.479 & 2,7 \\
+    UTAM67 & El Lucero       & Ciudad Bolívar & Bajo (1--2)  & 80 & 65.569 & 2,6 \\
+    UTAM84 & Bosa Occidental & Bosa           & Bajo (1--2)  & 50 & 64.727 & 2,6 \\
+    UTAM69 & Ismael Perdomo  & Ciudad Bolívar & Bajo (1--2)  & 57 & 60.628 & 2,4 \\
+    UTAM46 & Castilla        & Kennedy        & Medio (3--4) & 42 & 51.655 & 2,1 \\
+    UTAM79 & Calandaima      & Kennedy        & Bajo (1--2)  & 70 & 50.221 & 2,0 \\
+    UTAM74 & Engativá        & Engativá       & Bajo (1--2)  & 39 & 48.327 & 1,9 \\
+    UTAM73 & Garcés Navas    & Engativá       & Medio (3--4) & 61 & 45.529 & 1,8 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth,trim={200 0 0 205},clip]{red_grado_salida.png}
+  \caption{Red de viajes al trabajo. Tamaño del nodo: grado de salida; color: viajes
+  que salen; grosor de la arista: viajes.}
+  \label{fig:red-salida}
+\end{figure}
+
+\subsection{Centralidad}
+
+Se calculan las medidas de centralidad vistas en \textcite{sosa2026}: grado y fuerza,
+armónica, intermediación, propia, coreness, PageRank y HITS (autoridad y hub). PageRank y
+HITS usan los viajes como peso; la armónica y la intermediación se calculan en pasos.
+
+\begin{table}[H]
+  \centering
+  \caption{Las 10 UTAM más centrales según cada medida}
+  \label{tab:ranking-centralidad}
+  \scriptsize
+  \setlength{\tabcolsep}{2.2pt}
+  \begin{tabular}{rllllll}
+    \toprule
+     & Fuerza ent. & PageRank & Autoridad & Hub & Fuerza sal. & Intermed. \\
+    \midrule
+     1 & Chicó Lago    & Chicó Lago    & Chicó Lago    & El Rincón       & Bosa Central    & Zona Industrial \\
+     2 & Chapinero     & Chapinero     & Chapinero     & Tibabuyes       & Tibabuyes       & La Sabana \\
+     3 & La Sabana     & La Sabana     & La Sabana     & Ismael Perdomo  & El Rincón       & El Lucero \\
+     4 & Las Nieves    & Las Nieves    & Las Nieves    & Bosa Central    & El Lucero       & Puente Aranda \\
+     5 & Los Alcázares & Santa Bárbara & Restrepo      & Castilla        & Bosa Occidental & P. Simón Bolívar \\
+     6 & Santa Bárbara & Teusaquillo   & Los Alcázares & El Lucero       & Ismael Perdomo  & Chapinero \\
+     7 & Restrepo      & Los Alcázares & Santa Bárbara & Bosa Occidental & Castilla        & C. Salitre Occ. \\
+     8 & Bosa Central  & La Candelaria & Puente Aranda & Arborizadora    & Calandaima      & C. Salitre Or. \\
+     9 & Puente Aranda & Usaquén       & Bosa Central  & Los Cedros      & Engativá        & Las Ferias \\
+    10 & Teusaquillo   & El Refugio    & Usaquén       & Engativá        & Garcés Navas    & Zona Franca \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Las medidas de entrada (grado, fuerza, armónica, PageRank y autoridad) tienen
+correlaciones de rangos entre 0,92 y 1: todas señalan los mismos centros de empleo
+(Tabla~\ref{tab:ranking-centralidad}). Las Figuras~\ref{fig:cent-pagerank}
+a~\ref{fig:cent-inter} muestran cada medida por separado.
+
+\textbf{PageRank.} Sube a las UTAM que reciben trabajadores de toda la ciudad, como
+Teusaquillo y La Candelaria, y baja a las que los reciben sobre todo de sus vecinas, como
+Bosa Central y Restrepo (Figura~\ref{fig:cent-pagerank}).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.62\textwidth,trim={250 0 150 100},clip]{centralidad_pagerank.png}
+  \caption{PageRank. Tamaño del nodo proporcional a la medida; en color oscuro, las 10 UTAM más altas.}
+  \label{fig:cent-pagerank}
+\end{figure}
+
+\textbf{Autoridad.} Las autoridades son los centros de empleo del centro y el
+centro-norte, más Restrepo, Puente Aranda y Bosa Central (Figura~\ref{fig:cent-autoridad}).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.62\textwidth,trim={250 0 150 100},clip]{centralidad_autoridad.png}
+  \caption{Autoridad (HITS). Tamaño del nodo proporcional a la medida; en color oscuro, las 10 UTAM más altas.}
+  \label{fig:cent-autoridad}
+\end{figure}
+
+\textbf{Hub.} Los hubs son las zonas residenciales que envían trabajadores a esas
+autoridades: El Rincón y Tibabuyes en Suba, Bosa, Kennedy y Ciudad Bolívar
+(Figura~\ref{fig:cent-hub}). La correlación entre hub y autoridad es 0,21: las UTAM que
+envían y las que reciben son distintas.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.62\textwidth,trim={250 0 150 100},clip]{centralidad_hub.png}
+  \caption{Hub (HITS). Tamaño del nodo proporcional a la medida; en color oscuro, las 10 UTAM más altas.}
+  \label{fig:cent-hub}
+\end{figure}
+
+\textbf{Intermediación.} Es mayor en UTAM mixtas, que reciben y envían trabajadores:
+Zona Industrial, La Sabana, Puente Aranda, Ciudad Salitre y El Lucero
+(Figura~\ref{fig:cent-inter}).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.62\textwidth,trim={250 0 150 100},clip]{centralidad_inter.png}
+  \caption{Intermediación (en pasos). Tamaño del nodo proporcional a la medida; en color oscuro, las 10 UTAM más altas.}
+  \label{fig:cent-inter}
+\end{figure}
+
+\subsection{Asortatividad y mezcla por estrato de la UTAM}
+
+Cada UTAM recibe el estrato predominante de sus hogares: 52 de estrato bajo, 52
+medio, 7 alto y 12 de municipios. Las UTAM de estrato bajo envían el doble de los viajes que
+reciben, y las de estrato alto reciben cinco veces lo que envían
+(Tabla~\ref{tab:nivel-utam}). La asortatividad es casi nula (Tabla~\ref{tab:asort}), pero
+la matriz de mezcla muestra algo de homofilia en los extremos: el estrato alto envía el
+28\,\% de sus viajes a UTAM de estrato alto y el bajo, el 30\,\% a UTAM de estrato bajo
+(Tabla~\ref{tab:mezcla}).
+
+\begin{table}[H]
+  \centering
+  \caption{Grado y fuerza promedio por estrato de la UTAM}
+  \label{tab:nivel-utam}
+  \small
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Estrato & UTAM & Grado sal. & Grado ent. & Viajes que salen & Viajes que llegan \\
+    \midrule
+    Bajo (1--2)  & 52 & 51,4 & 30,4 & 25.928 & 12.969 \\
+    Medio (3--4) & 52 & 41,0 & 65,7 & 17.101 & 29.088 \\
+    Alto (5--6)  &  7 & 26,7 & 63,1 &  8.906 & 43.429 \\
+    Municipio    & 12 & 37,6 &  0,0 & 15.924 &      0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Asortatividad de la red de viajes}
+  \label{tab:asort}
+  \begin{tabular}{lr}
+    \toprule
+    Asortatividad & Valor \\
+    \midrule
+    Grado de salida $\to$ grado de entrada  & $-0{,}13$ \\
+    Grado de entrada $\to$ grado de entrada & 0,05 \\
+    Estrato de la UTAM         & 0,03 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Matriz de mezcla: \% de los viajes que salen de UTAM de cada estrato (filas)
+  según el estrato de la UTAM de destino (columnas)}
+  \label{tab:mezcla}
+  \begin{tabular}{lrrr}
+    \toprule
+    Origen \textbackslash{} Destino & Alto (5--6) & Medio (3--4) & Bajo (1--2) \\
+    \midrule
+    Alto (5--6)  & 28,4 & 51,5 & 20,1 \\
+    Medio (3--4) & 12,2 & 64,8 & 23,0 \\
+    Bajo (1--2)  & 11,9 & 58,2 & 29,9 \\
+    Municipio    &  9,1 & 62,7 & 28,2 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Redes por estrato del hogar, por modo y por estrato y modo}
+
+Se arma una red con los viajes de cada grupo: por estrato del hogar que viaja, por modo
+principal y por estrato y modo. Para las redes por estrato y modo se usan solo destinos en
+Bogotá y las celdas con al menos 150 viajes encuestados: es un umbral práctico, elegido
+para que cada red tenga suficientes aristas para calcular sus medidas; con él quedan 12
+celdas (en el estrato alto, solo auto y transporte público).
+Para cada red se calculan las medidas anteriores. Las medidas binarias (nodos, aristas,
+grado, transitividad) crecen con el número de encuestados de cada red, así que la
+comparación se apoya sobre todo en las medidas pesadas por viajes y en dos comparaciones
+más:
+
+\begin{itemize}
+  \item \textbf{Disimilitud de Duncan} entre las distribuciones de destinos (u orígenes) de
+        dos redes:
+        $D = \tfrac{1}{2}\sum_j \lvert p_j - q_j \rvert \times 100$, donde
+        $p_j = s^{\text{ent}}_j / \sum_k s^{\text{ent}}_k$ es la fuerza de entrada de la
+        UTAM $j$ en la primera red dividida por la suma de las fuerzas de entrada de esa
+        red, es decir, la proporción de sus viajes expandidos que llega a $j$; $q_j$ es lo
+        mismo en la segunda red. Para los orígenes se usa la fuerza de salida. $D$ va de 0
+        (las dos redes reparten sus viajes igual entre las UTAM) a 100 (no comparten
+        ninguna UTAM), y se lee como el porcentaje de los viajes de una red que tendría que
+        llegar a otra UTAM para que su fuerza de entrada se repartiera como la de la otra
+        red.
+  \item \textbf{Tiempo medio} del grupo $g$:
+        \begin{equation}
+          \bar t_g = \frac{\sum_{v \in g} f_v\, t_v}{\sum_{v \in g} f_v},
+          \label{eq:tiempo-medio}
+        \end{equation}
+        donde $f_v$ es el factor de expansión del viaje $v$ y $t_v$ su duración en
+        minutos.
+\end{itemize}
+
+\subsubsection{Por estrato del hogar}
+
+Las redes por estrato son distintas (Tablas~\ref{tab:perfil-nivel} y~\ref{tab:dis-nivel}).
+La del estrato bajo cubre casi toda la ciudad. La del estrato alto llega a menos UTAM y es la
+más concentrada: casi la mitad de sus viajes (48\,\%) llega al 10\,\% de los destinos,
+frente a un tercio en el estrato bajo. Bajo y alto comparten pocos orígenes (89\,\%
+de disimilitud) y también se diferencian en los destinos (42\,\%). Es el mismo patrón que
+\textcite{lotero2016} encontraron en Medellín y Manizales. El tiempo medio cae con el
+estrato: 70 minutos en el bajo, 59 en el medio y 46 en el alto. La distancia de estos
+viajes se analiza en la Sección~\ref{sec:red-distancias}.
+
+\begin{table}[H]
+  \centering
+  \caption{Perfil de las redes por estrato del hogar}
+  \label{tab:perfil-nivel}
+  \footnotesize
+  \begin{tabular}{p{0.2\textwidth}p{0.165\textwidth}p{0.165\textwidth}p{0.165\textwidth}p{0.165\textwidth}}
+    \toprule
+    Medida & Bajo (1--2) & Medio (3--4) & Alto (5--6) & Municipio \\
+    \midrule
+    Encuestados                  & 6.579     & 5.277   & 878     & 1.008 \\
+    Viajes                       & 1.250.495 & 909.522 & 136.051 & 191.088 \\
+    Nodos                        & 111       & 109     & 89      & 108 \\
+    Aristas                      & 2.799     & 2.549   & 460     & 451 \\
+    Densidad                     & 0,229     & 0,217   & 0,059   & 0,039 \\
+    Grado medio                  & 25,2      & 23,4    & 5,2     & 4,2 \\
+    Reciprocidad                 & 0,17      & 0,35    & 0,17    & 0 \\
+    Transitividad                & 0,48      & 0,59    & 0,32    & 0 \\
+    \% viajes al 10\,\% de destinos & 32,7   & 37,2    & 48,3    & 38,1 \\
+    Tiempo medio (min)           & 70,2      & 58,8    & 46,4    & 92,3 \\
+    \midrule
+    Autoridades (top 3) & Chicó Lago, La Sabana, Chapinero & Chicó Lago, Chapinero, Las Nieves & Chicó Lago, Usaquén, Chapinero & La Sabana, Bosa Central, Chicó Lago \\
+    Hubs (top 3)        & Bosa Central, Bosa Occidental, El Lucero & Quiroga, El Rincón, San Rafael & Los Cedros, Santa Bárbara, El Refugio & Tres UTAM de Soacha \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.3em}
+  \footnotesize Tiempos medios con los viajes expandidos (ponderados con el factor de expansión).
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Disimilitud de Duncan entre las redes por estrato (\%). Arriba de la diagonal:
+  destinos; abajo: orígenes}
+  \label{tab:dis-nivel}
+  \small
+  \begin{tabular}{lrrrr}
+    \toprule
+     & Bajo & Medio & Alto & Municipio \\
+    \midrule
+    Bajo      & --    & 18,5  & 41,6  & 24,5 \\
+    Medio     & 65,2  & --    & 32,9  & 24,1 \\
+    Alto      & 89,3  & 81,5  & --    & 47,2 \\
+    Municipio & 100   & 100   & 100   & -- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_estrato_bajo_entrada.png}
+    \caption{Grado de entrada}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_estrato_bajo_salida.png}
+    \caption{Grado de salida}
+  \end{subfigure}
+  \caption{Red de los hogares de estrato bajo (estratos 1--2). Tamaño del nodo: grado de entrada (a) y de salida (b); color:
+  viajes que llegan (a) y que salen (b); rangos comunes a las cuatro redes por estrato.}
+  \label{fig:redes-estrato-bajo}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_estrato_medio_entrada.png}
+    \caption{Grado de entrada}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_estrato_medio_salida.png}
+    \caption{Grado de salida}
+  \end{subfigure}
+  \caption{Red de los hogares de estrato medio (estratos 3--4). Tamaño del nodo: grado de entrada (a) y de salida (b); color:
+  viajes que llegan (a) y que salen (b); rangos comunes a las cuatro redes por estrato.}
+  \label{fig:redes-estrato-medio}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_estrato_alto_entrada.png}
+    \caption{Grado de entrada}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_estrato_alto_salida.png}
+    \caption{Grado de salida}
+  \end{subfigure}
+  \caption{Red de los hogares de estrato alto (estratos 5--6). Tamaño del nodo: grado de entrada (a) y de salida (b); color:
+  viajes que llegan (a) y que salen (b); rangos comunes a las cuatro redes por estrato.}
+  \label{fig:redes-estrato-alto}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_estrato_municipio_entrada.png}
+    \caption{Grado de entrada}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_estrato_municipio_salida.png}
+    \caption{Grado de salida}
+  \end{subfigure}
+  \caption{Red de los trabajadores que viven en los municipios. Tamaño del nodo: grado de entrada (a) y de salida (b); color:
+  viajes que llegan (a) y que salen (b); rangos comunes a las cuatro redes por estrato.}
+  \label{fig:redes-estrato-municipio}
+\end{figure}
+
+\subsubsection{Por modo de transporte}
+
+Por modo, la estructura se parece más (Tablas~\ref{tab:perfil-modo} y~\ref{tab:dis-modo}).
+Todos los modos llegan a casi todas las UTAM (118 a 123), y el transporte público, el auto
+y la moto llevan a los mismos destinos (disimilitud de 17 a 24\,\%), con una
+concentración parecida (36 a 42\,\% de los viajes al 10\,\% de los destinos). La
+bicicleta y la caminata forman redes menos concentradas. Lo que cambia es el costo del
+viaje: el transporte público hace los viajes más lentos (83 minutos), frente a 56 minutos
+en auto y 54 en moto. Las redes por modo se diferencian más en el tiempo que en la estructura.
+
+\begin{table}[H]
+  \centering
+  \caption{Perfil de las redes por modo principal}
+  \label{tab:perfil-modo}
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{p{0.17\textwidth}p{0.145\textwidth}p{0.145\textwidth}p{0.145\textwidth}p{0.145\textwidth}p{0.145\textwidth}}
+    \toprule
+    Medida & T. público & Auto & Moto & Bicicleta & A pie \\
+    \midrule
+    Encuestados   & 6.885     & 1.912   & 1.726   & 1.150   & 1.323 \\
+    Viajes        & 1.246.536 & 332.273 & 324.602 & 230.029 & 223.840 \\
+    Nodos         & 123       & 123     & 123     & 120     & 118 \\
+    Aristas       & 3.644     & 1.329   & 1.372   & 873     & 688 \\
+    Densidad      & 0,243     & 0,089   & 0,091   & 0,061   & 0,050 \\
+    Grado medio   & 29,6      & 10,8    & 11,2    & 7,3     & 5,8 \\
+    Reciprocidad  & 0,21      & 0,18    & 0,08    & 0,13    & 0,28 \\
+    Transitividad & 0,53      & 0,33    & 0,25    & 0,24    & 0,19 \\
+    \% al 10\,\% de destinos & 41,2 & 42,2 & 36,4 & 31,5 & 31,1 \\
+    Tiempo medio (min) & 82,7 & 56,1    & 54,3    & 47,4    & 34,3 \\
+    \midrule
+    Autoridades (top 3) & Chicó Lago, Chapinero, Las Nieves & Chicó Lago, Puente Aranda, Chapinero & La Sabana, Chicó Lago, Chapinero & Fontibón, Bosa Central, Bosa Occidental & San Cristóbal Norte, Bosa Central, Santa Bárbara \\
+    Hubs (top 3) & El Rincón, Ismael Perdomo, El Lucero & Castilla, El Rincón, Suba & Castilla, Bosa Central, Ismael Perdomo & Bosa Central, Tibabuyes, Bosa Occidental & Los Cedros, Bosa Occidental, La Uribe \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.3em}
+  \footnotesize Tiempos medios con los viajes expandidos (ponderados con el factor de expansión).
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Disimilitud de Duncan entre las redes por modo (\%). Arriba de la diagonal:
+  destinos; abajo: orígenes}
+  \label{tab:dis-modo}
+  \small
+  \begin{tabular}{lrrrrr}
+    \toprule
+     & T. público & Auto & Moto & Bicicleta & A pie \\
+    \midrule
+    T. público & --   & 17,1 & 16,8 & 26,8 & 33,7 \\
+    Auto       & 39,7 & --   & 23,5 & 31,9 & 38,3 \\
+    Moto       & 18,1 & 37,1 & --   & 25,4 & 34,9 \\
+    Bicicleta  & 33,7 & 45,1 & 32,9 & --   & 32,1 \\
+    A pie      & 29,6 & 45,3 & 34,7 & 34,0 & -- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_modo_transporte_publico_entrada.png}
+    \caption{Grado de entrada}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_modo_transporte_publico_salida.png}
+    \caption{Grado de salida}
+  \end{subfigure}
+  \caption{Red de los viajes en transporte público. Tamaño del nodo: grado de entrada (a) y de salida (b); color:
+  viajes que llegan (a) y que salen (b); rangos comunes a las cinco redes por modo.}
+  \label{fig:redes-modo-tp}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_modo_auto_entrada.png}
+    \caption{Grado de entrada}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_modo_auto_salida.png}
+    \caption{Grado de salida}
+  \end{subfigure}
+  \caption{Red de los viajes en auto. Tamaño del nodo: grado de entrada (a) y de salida (b); color:
+  viajes que llegan (a) y que salen (b); rangos comunes a las cinco redes por modo.}
+  \label{fig:redes-modo-auto}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_modo_moto_entrada.png}
+    \caption{Grado de entrada}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_modo_moto_salida.png}
+    \caption{Grado de salida}
+  \end{subfigure}
+  \caption{Red de los viajes en moto. Tamaño del nodo: grado de entrada (a) y de salida (b); color:
+  viajes que llegan (a) y que salen (b); rangos comunes a las cinco redes por modo.}
+  \label{fig:redes-modo-moto}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_modo_bicicleta_entrada.png}
+    \caption{Grado de entrada}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_modo_bicicleta_salida.png}
+    \caption{Grado de salida}
+  \end{subfigure}
+  \caption{Red de los viajes en bicicleta. Tamaño del nodo: grado de entrada (a) y de salida (b); color:
+  viajes que llegan (a) y que salen (b); rangos comunes a las cinco redes por modo.}
+  \label{fig:redes-modo-bici}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_modo_a_pie_entrada.png}
+    \caption{Grado de entrada}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth,trim={200 0 0 205},clip]{red_modo_a_pie_salida.png}
+    \caption{Grado de salida}
+  \end{subfigure}
+  \caption{Red de los viajes a pie. Tamaño del nodo: grado de entrada (a) y de salida (b); color:
+  viajes que llegan (a) y que salen (b); rangos comunes a las cinco redes por modo.}
+  \label{fig:redes-modo-pie}
+\end{figure}
+
+\subsubsection{Por estrato y modo}
+
+En el estrato alto solo el auto (471) y el transporte público (162) tienen suficientes
+viajes. Dentro de un mismo modo, los estratos van a lugares distintos: en transporte
+público, la disimilitud de destinos entre bajo y alto es 43\,\%, y en auto, 58\,\%
+(Tabla~\ref{tab:dis-celda}). El tiempo también cambia con el estrato dentro del mismo modo: en transporte público
+pasa de 87 minutos en el estrato bajo a 72 en el medio y 61 en el alto
+(Tabla~\ref{tab:perfil-celda}). El estrato del hogar marca la red y el tiempo aun dentro de
+cada modo; por eso los dos se tienen en cuenta en la sección~\ref{sec:tiempo}.
+
+\begin{table}[H]
+  \centering
+  \caption{Perfil de las redes por estrato y modo (Bogotá, celdas con al menos 150 viajes
+  encuestados)}
+  \label{tab:perfil-celda}
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{llrrrrrrl}
+    \toprule
+    Estrato & Modo & Encuest. & Nodos & Aristas & Transit. & \% al 10\,\% & Min. & Principal autoridad \\
+    \midrule
+    Bajo  & T. público & 3.749 & 111 & 2.006 & 0,38 & 38,6 & 87,4 & Chicó Lago \\
+    Bajo  & Auto       &   333 & 107 &   284 & 0,11 & 46,5 & 59,4 & Bosa Occidental \\
+    Bajo  & Moto       &   888 & 111 &   696 & 0,17 & 33,8 & 55,6 & Chicó Lago \\
+    Bajo  & Bicicleta  &   620 & 108 &   467 & 0,19 & 30,4 & 49,3 & Bosa Central \\
+    Bajo  & A pie      &   736 & 103 &   401 & 0,16 & 35,8 & 37,1 & San Cristóbal Norte \\
+    Medio & T. público & 2.369 & 107 & 1.538 & 0,44 & 42,7 & 71,7 & Chicó Lago \\
+    Medio & Auto       & 1.011 & 101 &   742 & 0,31 & 40,7 & 55,1 & Puente Aranda \\
+    Medio & Moto       &   593 &  95 &   513 & 0,21 & 35,6 & 48,0 & La Sabana \\
+    Medio & Bicicleta  &   429 &  95 &   362 & 0,20 & 36,4 & 41,1 & Chicó Lago \\
+    Medio & A pie      &   512 &  88 &   289 & 0,18 & 28,2 & 30,1 & La Alhambra \\
+    Alto  & T. público &   162 &  65 &   138 & 0,14 & 48,9 & 61,3 & El Refugio \\
+    Alto  & Auto       &   471 &  77 &   291 & 0,25 & 43,3 & 44,7 & Chicó Lago \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.3em}
+  \footnotesize Tiempos medios con los viajes expandidos (ponderados con el factor de expansión).
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Disimilitud de destinos entre estratos con el mismo modo (\%)}
+  \label{tab:dis-celda}
+  \small
+  \begin{tabular}{lrrr}
+    \toprule
+    Modo & Bajo--Medio & Bajo--Alto & Medio--Alto \\
+    \midrule
+    Transporte público & 19,4 & 42,9 & 40,7 \\
+    Auto               & 39,1 & 57,8 & 37,9 \\
+    Moto               & 27,7 & --   & --   \\
+    Bicicleta          & 38,7 & --   & --   \\
+    A pie              & 45,8 & --   & --   \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{¿Son diferentes las redes?}
+
+\begin{itemize}
+  \item \textbf{Por estrato, sí.} La red del estrato alto llega a menos UTAM, es más
+        concentrada y sus viajes son más cortos y rápidos. Los estratos casi no comparten orígenes y comparten solo una parte de los
+        destinos.
+  \item \textbf{Por modo, la estructura se parece y el costo no.} El transporte público,
+        el auto y la moto llevan a los mismos centros de empleo con una concentración
+        parecida, pero el tiempo medio va de 54 a 83 minutos. Solo la caminata y la
+        bicicleta forman redes más locales.
+  \item \textbf{Por estrato y modo, el estrato sigue pesando.} Con el mismo modo, los estratos
+        van a destinos distintos y tardan tiempos distintos.
+\end{itemize}
+

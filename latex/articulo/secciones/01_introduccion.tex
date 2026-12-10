@@ -1,0 +1,121 @@
+\section{Introducción}
+\label{sec:introduccion}
+
+% --- Contexto ---
+Cada día hábil se hacen alrededor de 2,9 millones de viajes al trabajo con destino a
+Bogotá, según la Encuesta de Movilidad de Hogares 2023 \parencite{eodh2023}. El 93\,\%
+sale de la misma Bogotá, un 5\,\% viene de Soacha y el resto de municipios como Mosquera,
+Chía, Funza, Madrid y Cajicá, entre otros.
+
+La encuesta también permite ver cómo se movilizan las personas a sus lugares de trabajo:
+en transporte público, moto, auto, bicicleta o a pie, entre otros. Además, permite
+caracterizar los viajes por el estrato del hogar, una clasificación oficial de las
+viviendas que se usa como aproximación del nivel socioeconómico. Esta idea de separar la
+movilidad por estrato está inspirada en \textcite{lotero2016}.
+
+En Bogotá, el trabajo y la vivienda no están en el mismo lugar. El empleo se concentra en
+un corredor del centro y el norte de la ciudad, mientras que la vivienda se concentra en
+la periferia (sección~\ref{sec:red-viajes}). Esta separación hace que no todos los
+habitantes vivan la ciudad igual: el modo de transporte cambia con el estrato
+(tabla~\ref{tab:modo-nivel} y figura~\ref{fig:modo-nivel}), y el tiempo para llegar al
+trabajo cambia con los dos (tabla~\ref{tab:tiempo-modo} y
+figura~\ref{fig:tiempo-modo-nivel}).
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Viajes al trabajo con destino a Bogotá según el estrato del hogar: tiempo medio y
+           reparto por modo (\% de los viajes de cada estrato)}
+  \label{tab:modo-nivel}
+  \begin{tabular}{lrrrrrrrr}
+    \toprule
+    Estrato del hogar & Viajes & Tiempo (min) & TP & Auto & Moto & Bici & A pie & Otros \\
+    \midrule
+    Bajo (1-2)  & 1.448.717 & 64,9 & 48,4 &  5,8 & 12,6 & 11,7 & 17,0 &  4,5 \\
+    Medio (3-4) & 1.057.659 & 54,0 & 42,5 & 17,3 & 10,5 &  7,7 & 16,5 &  5,5 \\
+    Alto (5-6)  &   144.482 & 44,9 & 21,5 & 48,6 &  7,0 &  4,5 &  7,9 & 10,5 \\
+    Municipio   &   203.912 & 93,2 & 58,6 &  9,8 & 18,4 &  6,7 &  1,7 &  4,8 \\
+    \midrule
+    Total       & 2.860.352 & 61,9 & 45,6 & 12,5 & 12,0 &  9,5 & 15,3 &  5,2 \\
+    \bottomrule
+  \end{tabular}
+
+  \medskip
+  \footnotesize Viajes expandidos con el factor de expansión. TP: transporte público.
+  Se omiten 34 viajes de hogares sin estrato. Fuente: EODH 2023, cálculos propios.
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{modo_por_nivel.png}
+  \caption{Modo de transporte al trabajo según el estrato del hogar (\% de los viajes
+           expandidos de cada estrato). Fuente: EODH 2023, cálculos propios.}
+  \label{fig:modo-nivel}
+\end{figure}
+
+El 46\,\% de los viajes al trabajo se hace en transporte público, mientras que el 12\,\%
+se hace en moto y otro 12\,\% en auto. El cambio más grande está en los estratos altos,
+que usan más el auto (49\,\%) que el transporte público (22\,\%).
+
+Con los factores de expansión también se estimó el tiempo medio del viaje de cada estrato
+en cada modo de transporte (tabla~\ref{tab:tiempo-modo} y figura~\ref{fig:tiempo-modo-nivel}).
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Tiempo medio del viaje al trabajo (minutos) según el estrato del hogar y el modo}
+  \label{tab:tiempo-modo}
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Estrato del hogar & TP & Auto & Moto & Bicicleta & A pie \\
+    \midrule
+    Bajo (1-2)  &  85,7 & 56,5 & 54,2 & 45,4 & 31,6 \\
+    Medio (3-4) &  71,2 & 53,9 & 46,6 & 38,8 & 23,9 \\
+    Alto (5-6)  &  61,3 & 44,2 & 38,5 & 34,2 & 22,2 \\
+    Municipio   & 104,0 & 97,7 & 72,7 & 64,1 & 35,0 \\
+    \midrule
+    Total       &  81,8 & 55,1 & 53,3 & 44,1 & 28,3 \\
+    \bottomrule
+  \end{tabular}
+
+  \medskip
+  \footnotesize Promedios con los viajes expandidos (ponderados con el factor de expansión). Fuente: EODH 2023,
+  cálculos propios.
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{tiempo_por_modo_nivel.png}
+  \caption{Tiempo medio del viaje al trabajo según el estrato del hogar y el modo
+           (minutos, ponderado con el factor de expansión). Fuente: EODH 2023,
+           cálculos propios.}
+  \label{fig:tiempo-modo-nivel}
+\end{figure}
+
+La relación entre tiempo, estrato y modo de transporte es clara: los hogares de estrato bajo
+tardan más que los de estrato alto con cualquier modo, y el transporte público es el modo
+más lento en todos los estratos.
+
+% --- Motivación ---
+Sin embargo, estos promedios dicen cuánto tarda cada grupo, pero no de dónde a dónde
+viaja la gente. Esa información es una red: las zonas son los nodos y cada par origen--destino
+con viajes es una arista. Con la red se pueden identificar los centros de empleo, las zonas
+dormitorio y los grupos de zonas que forman mercados laborales locales.
+\textcite{lotero2016} mostraron, para Medellín y Manizales, que cada estrato tiene una
+red de movilidad distinta, pero no relacionaron esa estructura con el tiempo de viaje. Este trabajo
+caracteriza la red de viajes al trabajo con datos de 2023 y pone a prueba si su estructura
+dice algo sobre el tiempo de viaje que la distancia y la ubicación de las zonas no dicen.
+La pregunta que guía el trabajo es: ¿cómo se organizan los viajes al trabajo en Bogotá y
+sus municipios vecinos, y qué dice esa organización sobre el tiempo que la gente tarda en
+llegar al trabajo, según su estrato y su modo de transporte?
+
+% --- Estructura del documento ---
+El documento sigue este orden. La sección~\ref{sec:datos} describe los datos y cómo se
+construye la red. La sección~\ref{sec:red-viajes} analiza la red de viajes: grados,
+centralidades, asortatividad y las redes por estrato y por modo. La
+sección~\ref{sec:red-distancias} estudia la red pesada por distancia. La
+sección~\ref{sec:comunidades} agrupa las zonas con Louvain y con un modelo de bloques
+estocásticos (SBM). La sección~\ref{sec:tiempo} relaciona la red con el tiempo de viaje mediante
+matrices de vecindad espaciales y modelos espaciales por UTAM (SAR y SEM). Las
+secciones~\ref{sec:conclusiones} y~\ref{sec:limitaciones} presentan las conclusiones y las
+limitaciones.

@@ -1,0 +1,39 @@
+# Datos de la encuesta: se descargan de la fuente (ver datos/README.md)
+datos/*
+!datos/README.md
+
+# Fuentes: se descargan de Google Fonts (ver README.md)
+latex/fuentes/*.ttf
+
+# Salidas que genera el Rmd al correrlo
+figure/
+figuras_latex/
+*.md
+!README.md
+!datos/README.md
+*.html
+matriz_od_utam.csv
+nodos_utam_medidas.csv
+Rplots.pdf
+
+# Auxiliares de LaTeX
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.run.xml
+*.toc
+*.nav
+*.snm
+*.synctex.gz
+*.pdf
+
+# R y sistema
+.Rhistory
+.RData
+.Rproj.user/
+.DS_Store

@@ -1,0 +1,81 @@
+\section{Datos}
+\label{sec:datos}
+
+\subsection{La Encuesta de Movilidad de Hogares 2023}
+
+La Encuesta de Movilidad de Hogares 2023 \parencite{eodh2023} registra, para cada persona
+de los hogares encuestados en Bogotá y 18 municipios vecinos, todos los viajes de un día
+hábil: de qué zona sale, a qué zona llega, cuánto tarda, en qué modo y con qué motivo.
+Cada viaje tiene un \emph{factor de expansión}, que indica cuántos viajes de la población
+representa. La encuesta es representativa por UTAM (Unidad Territorial de Análisis de
+Movilidad), una zonificación que agrupa las ZAT (Zonas de Análisis de Transporte); por
+eso el análisis se hace por UTAM.
+
+Para este trabajo solo se tienen en cuenta los viajes cuyo motivo es ir a trabajar y cuyo
+destino es Bogotá. Todas las cifras de viajes que se reportan están expandidas con el
+factor de expansión, y todos los tiempos medios (y los km medios) se calculan con los
+\textbf{viajes expandidos}: son promedios ponderados por el factor de expansión, no
+promedios simples de los viajes encuestados.
+
+\subsection{Viajes al trabajo y área de estudio}
+
+Se aplican tres filtros:
+
+\begin{itemize}
+  \item \textbf{Zonas rurales.} Se excluyen las zonas rurales de Bogotá (cerros
+        orientales, zona norte, Usme rural y Sumapaz) y de los municipios. Son muy
+        extensas y tienen muy pocos viajes (cerca del 0,6\,\%), por lo que su punto
+        representativo resume mal dónde vive la gente.
+  \item \textbf{Municipios principales.} Se conservan Bogotá y los municipios que aportan
+        al menos el 0,2\,\% de los viajes expandidos: Soacha, Mosquera, Chía, Funza, Madrid
+        y Cajicá. Con este corte se conserva el 99,5\,\% de los viajes.
+  \item \textbf{Viajes dentro de la misma UTAM.} No conectan dos zonas distintas, así que
+        no forman aristas de la red. Son el 12,5\,\% de los viajes.
+\end{itemize}
+
+\paragraph{Por qué cambian los promedios de tiempo entre secciones.} Cada sección usa los
+viajes que corresponden a lo que mide, y por eso el tiempo medio no es el mismo en todas:
+\begin{itemize}
+  \item \textbf{Introducción} (Tablas~\ref{tab:modo-nivel} y~\ref{tab:tiempo-modo}):
+        todos los viajes al trabajo con destino a Bogotá, antes de los filtros, incluidos
+        los que no salen de su UTAM. Promedio: 61,9 minutos (bajo 65, medio 54, alto 45).
+  \item \textbf{Redes} (Secciones~\ref{sec:red-viajes} y~\ref{sec:red-distancias}): solo
+        los viajes entre UTAM distintas del área de estudio, que son los que forman
+        aristas. Promedio: 66,4 minutos (bajo 70, medio 59, alto 46).
+  \item \textbf{Tiempo de viaje} (Sección~\ref{sec:tiempo}): todos los viajes del área de
+        estudio, incluidos los internos, porque el tiempo de quien trabaja en su propia
+        UTAM también cuenta. Promedio: 61,7 minutos.
+\end{itemize}
+La diferencia viene sobre todo de los viajes dentro de la misma UTAM: son cortos, así que
+al quitarlos en las redes el promedio sube unos 5 minutos. El orden entre estratos y modos
+es el mismo con cualquiera de las tres muestras.
+
+\subsection{Matriz origen--destino y construcción de la red}
+
+La red se construye con las UTAM como nodos, ubicadas en un punto dentro de cada
+polígono. Es una red \emph{dirigida}: hay una arista de la UTAM $i$ a la UTAM $j$ si al
+menos un trabajador encuestado vive en $i$ y trabaja en $j$. El peso de la arista es el
+número de viajes expandidos de $i$ a $j$:
+
+\begin{equation}
+  w_{ij} = \sum_{v \in (i \to j)} f_v ,
+\end{equation}
+
+donde $f_v$ es el factor de expansión del viaje $v$. Con esto se construye la matriz de
+adyacencia ponderada $(w_{ij})$ y su versión binaria $A$, con $a_{ij} = 1$ si
+$w_{ij} > 0$ y $0$ si no. La letra $W$ se reserva para las matrices de vecindad espacial
+de la Sección~\ref{sec:tiempo}.
+
+Para cada UTAM se calculan dos tipos de medidas:
+
+\begin{itemize}
+  \item \textbf{Grado} de salida y de entrada: a cuántas UTAM distintas van a trabajar sus
+        residentes, y de cuántas UTAM distintas llegan trabajadores
+        ($k_i^{\text{sal}} = \sum_j a_{ij}$, $k_j^{\text{ent}} = \sum_i a_{ij}$).
+  \item \textbf{Fuerza} de salida y de entrada: cuántos viajes salen y cuántos llegan
+        ($s_i^{\text{sal}} = \sum_j w_{ij}$, $s_j^{\text{ent}} = \sum_i w_{ij}$).
+\end{itemize}
+
+En el área de estudio, la red tiene 123 nodos y 5.441 aristas. A partir de las mismas
+aristas se construye una segunda red, la \emph{red de distancias}, cuyo peso es la
+distancia en línea recta entre las dos UTAM (sección~\ref{sec:red-distancias}).

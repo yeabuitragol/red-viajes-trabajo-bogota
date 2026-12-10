@@ -1,0 +1,87 @@
+\documentclass[12pt,a4paper]{article}
+
+% --- Idioma y codificación ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla,es-nodecimaldot]{babel} % "Tabla" y coma decimal
+\usepackage{lmodern}
+\usepackage{graphicx}
+\graphicspath{{figuras/}}
+\usepackage{float}
+% --- Página ---
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+
+% --- Matemáticas, tablas y figuras ---
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\graphicspath{{figuras/}}
+\usepackage{booktabs}      % tablas con \toprule, \midrule, \bottomrule
+\usepackage{tabularx}
+\usepackage{float}         % [H] para fijar figuras
+\usepackage{caption}
+\usepackage{subcaption}    % figuras lado a lado
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,}, group-separator={.}}
+
+% --- Enlaces y referencias ---
+\usepackage[hidelinks]{hyperref}
+\usepackage{csquotes}
+\usepackage[backend=biber,style=apa]{biblatex}
+\addbibresource{referencias.bib}
+
+% --- Título ---
+\title{¿Dónde trabajas y cómo llegas? Red de viajes al trabajo\\
+       y tiempo de viaje en Bogotá y su región (EODH 2023)}
+\author{Yeison Armando Buitrago López\\
+        \small Análisis de Redes --- Maestría, Universidad Nacional de Colombia}
+\date{Diciembre de 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Con la Encuesta de Movilidad de Hogares 2023 se construye la red dirigida de viajes al
+trabajo hacia Bogotá entre 123 UTAM, pesada por viajes expandidos, y una red gemela pesada
+por distancia. La red es densa pero su volumen es centro--periferia: el 10\,\% de las UTAM
+recibe el 37\,\% de los viajes. Siguiendo a Lotero et al.\ (2016), se comparan las redes
+por estrato del hogar, por modo y por ambos. Cada estrato tiene una red distinta; los modos comparten la estructura pero
+no el tiempo: 83 minutos en transporte público frente a 54--56 en moto y auto. Louvain
+separa tres zonas de la ciudad con modularidad baja (0,19), sin mercados laborales
+cerrados, y el modelo de bloques estocásticos separa las UTAM por su papel (residencia,
+empleo). El tiempo de viaje
+tiene fuerte dependencia espacial con matrices de vecindad geográficas y ninguna con la de
+flujos; los modelos SAR y SEM muestran que esa dependencia está en factores no medidos que
+comparten las zonas cercanas, no en un contagio. Con el mejor modelo (SEM con las 4 UTAM más cercanas), la
+distancia y el uso del transporte público de cada zona explican la mayor parte de las
+diferencias de tiempo entre zonas. Un modelo por persona queda como trabajo futuro.
+
+\medskip
+\noindent\textbf{Palabras clave:} redes de movilidad, viajes al trabajo, estrato
+socioeconómico, modelos de bloques estocásticos, econometría espacial, Bogotá.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\input{secciones/01_introduccion}
+\input{secciones/02_datos}
+\input{secciones/03_red_viajes}
+\input{secciones/04_red_distancias}
+\input{secciones/05_comunidades}
+\input{secciones/06_tiempo_viaje}
+\input{secciones/07_conclusiones}
+\input{secciones/08_limitaciones}
+
+\section*{Declaración sobre el uso de inteligencia artificial}
+\addcontentsline{toc}{section}{Declaración sobre el uso de inteligencia artificial}
+
+En este trabajo se usó Claude (Anthropic), una herramienta de inteligencia artificial
+generativa, para generar y depurar código y como apoyo en la redacción. El autor revisó
+los resultados y asume la responsabilidad por el contenido.
+
+\printbibliography[title={Referencias}]
+
+\end{document}

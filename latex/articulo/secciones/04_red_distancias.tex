@@ -1,0 +1,199 @@
+\section{Red de distancias}
+\label{sec:red-distancias}
+
+\subsection{Construcción}
+
+La red de distancias tiene los mismos nodos y aristas que la red de viajes, pero el peso
+de cada arista $i \to j$ es la distancia en línea recta, en km, entre los centroides de
+las dos UTAM. La distancia media de los viajes de un grupo $g$ se calcula como el tiempo
+medio (ecuación~\eqref{eq:tiempo-medio}), ponderando con el factor de expansión:
+\begin{equation}
+  \bar d_g = \frac{\sum_{v \in g} f_v\, d_v}{\sum_{v \in g} f_v},
+  \label{eq:distancia-media}
+\end{equation}
+donde $d_v$ es la distancia en línea recta entre las UTAM de origen y destino del viaje
+$v$. Todos los ``km por viaje'' de esta sección, por estrato, por modo y por estrato y modo,
+salen de esta ecuación.
+
+\subsection{Medidas generales}
+
+Un viaje al trabajo recorre en promedio 8,7\,km (mediana 7,9; percentil 90, 16,5). Si se
+promedia por arista, sin ponderar por viajes, la distancia sube a 9,9\,km: los pares
+cercanos concentran más viajes (Tabla~\ref{tab:dist-medidas}). El camino más corto entre
+dos UTAM, usando los km como costo, mide en promedio 12,3\,km, y el más largo 48,3\,km.
+
+\begin{table}[H]
+  \centering
+  \caption{Medidas de la red de distancias}
+  \label{tab:dist-medidas}
+  \begin{tabular}{lr}
+    \toprule
+    Medida & Valor \\
+    \midrule
+    km por viaje (media)               & 8,7 \\
+    km por viaje (mediana)             & 7,9 \\
+    km por viaje (percentil 90)        & 16,5 \\
+    km por arista                      & 9,9 \\
+    Camino medio (km)                  & 12,3 \\
+    Diámetro (km)                      & 48,3 \\
+    Asortatividad por km               & 0,07 \\
+    Velocidad media (km/h, línea recta) & 7,9 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.3em}
+  \footnotesize Tiempos y km medios con los viajes expandidos (ponderados con el factor de expansión).
+\end{table}
+
+La probabilidad de que dos UTAM estén conectadas cae con la distancia: hay viajes entre el
+83\,\% de los pares a menos de 2\,km y solo entre el 16\,\% de los pares a más de 20\,km
+(Tabla~\ref{tab:dist-bandas}): la distancia decide, sobre todo, qué conexiones existen. La
+asortatividad por km es casi nula (0,07): las UTAM que reciben viajes largos no se
+conectan preferentemente entre sí.
+
+\begin{table}[H]
+  \centering
+  \caption{Pares de UTAM con viajes, según la distancia entre ellas}
+  \label{tab:dist-bandas}
+  \begin{tabular}{lr}
+    \toprule
+    Distancia & \% de pares con viajes \\
+    \midrule
+    Menos de 2\,km & 83,4 \\
+    2--5\,km       & 62,7 \\
+    5--10\,km      & 43,6 \\
+    10--20\,km     & 29,8 \\
+    Más de 20\,km  & 16,2 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Distancia por UTAM}
+
+Los residentes que viajan más lejos viven en los municipios y en la periferia sur:
+Cajicá (25,1\,km), Madrid (21,6), Chía (19,6), Soacha (17,5) y Ciudad Usme (16,5). Los
+trabajadores que llegan desde más lejos van a UTAM del borde norte (Guaymaral, 18,5\,km;
+Paseo de los Libertadores, 16,9), y los que llegan desde más cerca, a UTAM del sur
+(Parque Entrenubes, 2,7\,km; Marruecos, 3,6) (Figura~\ref{fig:dist-mapas}).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{dist_mapas.png}
+  \caption{Distancia media de los viajes por UTAM: al salir (residentes, izquierda) y al
+  llegar (trabajadores, derecha).}
+  \label{fig:dist-mapas}
+\end{figure}
+
+\subsection{Centralidad con la distancia como costo}
+
+Con los km como costo, la centralidad armónica de entrada es mayor en las UTAM que se
+alcanzan con menos km desde el resto: Parque Simón Bolívar, Puente Aranda, Ciudad Salitre
+Occidental y Oriental, Quinta Paredes y Zona Industrial, todas en el centro geográfico de
+la ciudad. La intermediación en km la encabezan Restrepo, Ciudad Salitre Occidental, San
+José de Bavaria, Parque Simón Bolívar y Marruecos: son los puntos por donde pasan los
+caminos más cortos en km. A diferencia de la red de viajes, donde dominan los centros de
+empleo (Chicó Lago, Chapinero), aquí domina la posición geográfica.
+
+\subsection{Distancias por estrato del hogar, por modo y por estrato y modo}
+
+\paragraph{Por estrato.} Los hogares de estrato bajo recorren 9,0\,km, los de estrato medio 7,4
+y los de estrato alto 6,8; los de los municipios, 14,7 (Tabla~\ref{tab:dist-nivel}). El
+estrato alto viaja más corto y más rápido (8,8\,km/h en línea recta frente a 7,7 del estrato
+bajo).
+
+\begin{table}[H]
+  \centering
+  \caption{Red de distancias por estrato del hogar}
+  \label{tab:dist-nivel}
+  \small
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Medida & Todos & Bajo & Medio & Alto & Municipio \\
+    \midrule
+    km por viaje (media)     & 8,7  & 9,0  & 7,4  & 6,8  & 14,7 \\
+    km por viaje (mediana)   & 7,9  & 8,5  & 6,8  & 6,1  & 14,5 \\
+    km por viaje (p90)       & 16,5 & 16,8 & 13,4 & 12,9 & 23,4 \\
+    km por arista            & 9,9  & 10,4 & 7,8  & 7,5  & 15,9 \\
+    Camino medio (km)        & 12,3 & 14,8 & 12,1 & 16,1 & 15,9 \\
+    Diámetro (km)            & 48,3 & 56,4 & 52,6 & 47,7 & 34,4 \\
+    Asortatividad por km     & 0,07 & 0,07 & 0,02 & 0,02 & -- \\
+    Tiempo medio (min)       & 66,4 & 70,2 & 58,8 & 46,4 & 92,3 \\
+    Velocidad (km/h)         & 7,9  & 7,7  & 7,5  & 8,8  & 9,5 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.3em}
+  \footnotesize Tiempos y km medios con los viajes expandidos (ponderados con el factor de expansión).
+\end{table}
+
+\paragraph{Por modo.} El transporte público hace los viajes más largos (10,0\,km) y los
+más lentos en promedio (7,3\,km/h, contando todo el viaje); la moto es el modo más rápido (10,2\,km/h)
+(Tabla~\ref{tab:dist-modo}).
+
+\begin{table}[H]
+  \centering
+  \caption{Red de distancias por modo de transporte}
+  \label{tab:dist-modo}
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lrrrrrr}
+    \toprule
+    Medida & Todos & T. público & Auto & Moto & Bicicleta & A pie \\
+    \midrule
+    km por viaje (media)     & 8,7  & 10,0 & 8,0  & 9,2  & 6,7  & 4,8 \\
+    km por viaje (mediana)   & 7,9  & 9,4  & 6,9  & 8,5  & 6,0  & 2,7 \\
+    km por viaje (p90)       & 16,5 & 17,6 & 15,2 & 16,8 & 12,5 & 11,9 \\
+    km por arista            & 9,9  & 10,3 & 8,1  & 9,5  & 6,8  & 6,1 \\
+    Camino medio (km)        & 12,3 & 13,1 & 15,2 & 16,5 & 15,9 & 15,5 \\
+    Diámetro (km)            & 48,3 & 50,8 & 48,8 & 61,9 & 66,5 & 94,9 \\
+    Asortatividad por km     & 0,07 & 0,07 & 0,08 & 0,04 & 0,17 & 0,08 \\
+    Tiempo medio (min)       & 66,4 & 82,7 & 56,1 & 54,3 & 47,4 & 34,3 \\
+    Velocidad (km/h)         & 7,9  & 7,3  & 8,5  & 10,2 & 8,4  & 8,5 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.3em}
+  \footnotesize Tiempos y km medios con los viajes expandidos (ponderados con el factor de expansión).
+\end{table}
+
+\paragraph{Por estrato y modo.} Dentro de cada modo, el estrato bajo recorre más km
+(Tabla~\ref{tab:dist-celda}). En transporte público, el estrato bajo recorre 10,4\,km en
+87\,min, el medio 8,4\,km en 72\,min y el alto 8,0\,km en 61\,min; la velocidad es casi la
+misma (7,0--7,8\,km/h). En auto pasa lo mismo: 8,7\,km en el estrato bajo y 6,8 en el alto.
+Dentro de un mismo modo, el estrato bajo no viaja más lento: viaja más lejos.
+
+\begin{table}[H]
+  \centering
+  \caption{Red de distancias por estrato del hogar y modo (celdas con al menos 150 encuestados)}
+  \label{tab:dist-celda}
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Red & km media & km p90 & Camino medio & Tiempo (min) & km/h \\
+    \midrule
+    Bajo -- T. público  & 10,4 & 18,1 & 18,4 & 87,4 & 7,1 \\
+    Bajo -- Auto        & 8,7  & 14,2 & 32,8 & 59,4 & 8,8 \\
+    Bajo -- Moto        & 9,3  & 16,6 & 23,4 & 55,6 & 10,0 \\
+    Bajo -- Bicicleta   & 6,8  & 12,6 & 25,4 & 49,3 & 8,3 \\
+    Bajo -- A pie       & 5,2  & 13,5 & 22,8 & 37,1 & 8,3 \\
+    Medio -- T. público & 8,4  & 14,3 & 13,7 & 71,7 & 7,0 \\
+    Medio -- Auto       & 7,2  & 13,1 & 15,1 & 55,1 & 7,8 \\
+    Medio -- Moto       & 7,5  & 12,9 & 19,1 & 48,0 & 9,4 \\
+    Medio -- Bicicleta  & 5,6  & 10,4 & 15,7 & 41,1 & 8,2 \\
+    Medio -- A pie      & 4,3  & 9,7  & 16,0 & 30,1 & 8,6 \\
+    Alto -- T. público  & 8,0  & 14,1 & 19,8 & 61,3 & 7,8 \\
+    Alto -- Auto        & 6,8  & 12,7 & 16,3 & 44,7 & 9,2 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.3em}
+  \footnotesize Tiempos y km medios con los viajes expandidos (ponderados con el factor de expansión).
+\end{table}
+
+\subsection{Relación entre las dos redes}
+
+Las dos redes cuentan cosas distintas. La red de viajes ordena las UTAM por su papel
+(centros de empleo, zonas residenciales); la red de distancias, por su posición en la
+ciudad. Juntas muestran que los hogares de estrato bajo y de los municipios viajan más lejos
+hacia los mismos centros de empleo, y que, a igual modo, su velocidad media es parecida. Esta relación se modela en la Sección~\ref{sec:tiempo}.

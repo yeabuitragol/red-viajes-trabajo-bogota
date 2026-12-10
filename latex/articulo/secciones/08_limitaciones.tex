@@ -1,0 +1,60 @@
+\section{Limitaciones}
+\label{sec:limitaciones}
+
+\subsection*{Datos}
+
+\begin{itemize}
+  \item \textbf{Las aristas dependen de la muestra.} El grado de salida de una UTAM está
+        muy correlacionado con sus viajes encuestados (0,90), así que las medidas
+        binarias (grado, densidad, transitividad, SBM binario) reflejan en parte
+        dónde se encuestó más. Al comparar redes de grupos con distinto número de
+        encuestados (por estrato o por modo), las diferencias en nodos, aristas o
+        transitividad se deben en parte al tamaño de la muestra; por eso la comparación se
+        apoya en las medidas pesadas por viajes, que sí están expandidas.
+  \item \textbf{Factores de expansión.} Unos pocos viajes con factores grandes pueden pesar
+        mucho en una arista o en una centralidad.
+  \item \textbf{Duración reportada.} La duración del viaje la reporta la persona y casi
+        siempre está redondeada (30, 45, 60, 90 o 120 minutos).
+  \item \textbf{Estrato de la UTAM.} Es el estrato predominante de sus hogares, y el 35\,\%
+        de las UTAM mezcla estratos muy distintos. Por eso las redes por estrato usan el
+        estrato del hogar y no el de la zona.
+  \item \textbf{Celdas pequeñas.} En el estrato alto solo el auto y el transporte público
+        tienen suficientes viajes para armar una red por estrato y modo.
+\end{itemize}
+
+\subsection*{Red y espacio}
+
+\begin{itemize}
+  \item \textbf{Distancia en línea recta} entre los puntos de las UTAM, no por la red vial
+        ni por la ruta real. Una UTAM es grande, así que esta distancia resume el viaje de
+        forma gruesa y la velocidad calculada no es la velocidad real.
+  \item \textbf{Viajes internos.} Los viajes dentro de la misma UTAM (12,5\,\%) quedan
+        fuera de las redes; son sobre todo viajes cortos entre barrios vecinos.
+  \item \textbf{Solo destinos en Bogotá.} Los municipios solo envían trabajadores (grado
+        de entrada 0), lo que afecta sus centralidades y su lugar en las comunidades.
+\end{itemize}
+
+\subsection*{Modelos}
+
+\begin{itemize}
+  \item \textbf{Asociaciones, no causas.} Los modelos por UTAM muestran cómo se relacionan
+        el tiempo, la distancia y el uso del transporte público, no qué pasaría si cambiara
+        alguna de ellas.
+  \item \textbf{Tiempos por modo y estrato descriptivos.} Las diferencias de tiempo entre
+        modos y estratos son promedios; no separan cuánto se debe al modo, a la distancia
+        o a la zona donde se vive.
+  \item \textbf{Pocas zonas.} Los modelos espaciales por UTAM tienen 123 observaciones.
+  \item \textbf{SBM.} No reproduce la reciprocidad ni el grado del mayor centro de empleo,
+        y 6 u 8 bloques serían casi tan buenos como 7.
+\end{itemize}
+
+\subsection*{Trabajo futuro}
+
+\begin{itemize}
+  \item \textbf{Modelo por persona.} Con los viajes uno por uno se puede estimar cuánto
+        más tarda el transporte público que el auto a igual estrato, distancia y zona, y si
+        el tipo de zona donde se trabaja (los bloques del SBM) agrega algo a la geografía.
+  \item \textbf{Tiempo de espera.} La encuesta registra cuánto espera cada persona el
+        transporte. Con él se puede ver qué parte del tiempo del transporte público es
+        espera y no recorrido.
+\end{itemize}

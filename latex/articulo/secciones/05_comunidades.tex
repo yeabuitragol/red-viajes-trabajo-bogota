@@ -1,0 +1,206 @@
+\section{Comunidades y bloques}
+\label{sec:comunidades}
+
+Se agrupan las UTAM de dos formas \parencite{sosa2026}: por \emph{comunidades}, grupos con
+muchos viajes entre sí y pocos hacia afuera, y por \emph{bloques}, grupos que se conectan
+de la misma forma con el resto. Las particiones se comparan con el índice de Rand ajustado
+(ARI) y la información mutua normalizada (NMI), definidos al final de la sección.
+
+\subsection{Louvain}
+
+Louvain se aplica a la versión no dirigida de cada red: en la red de viajes el peso es la
+suma de los viajes en los dos sentidos, y en la red de distancias es $1/\text{km}$, para
+que los pares cercanos pesen más. El algoritmo busca la partición de mayor
+\emph{modularidad}:
+\begin{equation}
+  Q = \frac{1}{2m} \sum_{i,j} \left[ w_{ij} - \frac{s_i\, s_j}{2m} \right]
+      \delta(c_i, c_j),
+  \label{eq:modularidad}
+\end{equation}
+donde $w_{ij}$ es el peso entre $i$ y $j$, $s_i$ la fuerza de $i$, $2m = \sum_i s_i$ el
+peso total, $c_i$ la comunidad de $i$ y $\delta(c_i, c_j) = 1$ si $i$ y $j$ están en la
+misma comunidad. El término $s_i s_j / 2m$ es el peso que se esperaría entre $i$ y $j$ si
+los viajes se repartieran al azar respetando la fuerza de cada UTAM. $Q$ es entonces la
+proporción del peso que queda dentro de las comunidades menos la que quedaría por azar:
+$Q = 0$ significa que las comunidades no retienen más viajes que una partición al azar, y
+valores por encima de 0,3 suelen leerse como estructura de comunidades clara. Como el
+resultado cambia con el orden en que se visitan los nodos, se corre 100 veces y se toma la
+partición de mayor $Q$.
+
+En la red de viajes salen 3 comunidades, con modularidad baja (0,19)
+(Tabla~\ref{tab:louvain-viajes}, Figura~\ref{fig:comunidades}): el norte (Suba, Usaquén,
+Engativá), el suroriente--centro (Ciudad Bolívar, Usme, Rafael Uribe) y el
+suroccidente--centro occidente (Kennedy, Fontibón, Bosa). Solo el norte recibe más trabajadores de los que envía (1,27) y retiene el
+64\,\% de sus viajes. En la red de distancias salen 5 comunidades, más compactas, que se
+agrupan en norte, sur--centro occidente y suroriente, y separan el centro expandido (Santa Fe, Teusaquillo, Chapinero), que recibe 3,9 veces lo
+que envía (Tabla~\ref{tab:louvain-dist}). Las dos particiones se parecen
+(ARI 0,49; NMI 0,58).
+
+Las columnas de las Tablas~\ref{tab:louvain-viajes} y~\ref{tab:louvain-dist} (y de la
+Tabla~\ref{tab:sbm}) se calculan así, con los viajes expandidos de la red de viajes:
+\begin{itemize}
+  \item \textbf{UTAM}: número de UTAM del grupo.
+  \item \textbf{E/S}: viajes que llegan a las UTAM del grupo (suma de su fuerza de
+        entrada) divididos por los que salen de ellas (suma de su fuerza de salida).
+        Mayor que 1: el grupo recibe más trabajadores de los que envía.
+  \item \textbf{\% interno}: de los viajes que salen de UTAM del grupo, el porcentaje que
+        llega a otra UTAM del mismo grupo.
+  \item \textbf{\% bajo} y \textbf{\% alto}: porcentaje de las UTAM del grupo cuyo estrato
+        predominante es bajo o alto.
+  \item \textbf{Localidades}: las tres localidades (o municipios) con más UTAM en el grupo.
+\end{itemize}
+
+\begin{table}[H]
+  \centering
+  \caption{Comunidades de Louvain en la red de viajes}
+  \label{tab:louvain-viajes}
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{rrrrrrl}
+    \toprule
+    Com. & UTAM & E/S & \% interno & \% bajo & \% alto & Localidades \\
+    \midrule
+    1 & 38 & 1,27 & 64 & 26 & 16 & Suba, Usaquén, Engativá \\
+    2 & 52 & 0,98 & 55 & 58 & 0  & Ciudad Bolívar, Usme, Rafael Uribe \\
+    3 & 33 & 0,76 & 41 & 36 & 3  & Kennedy, Fontibón, Bosa \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Comunidades de Louvain en la red de distancias (peso $1/\text{km}$)}
+  \label{tab:louvain-dist}
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{rrrrrrl}
+    \toprule
+    Com. & UTAM & E/S & \% interno & \% bajo & \% alto & Localidades \\
+    \midrule
+    1 & 37 & 1,26 & 63 & 27 & 19 & Suba, Usaquén, Engativá \\
+    2 & 14 & 3,87 & 44 & 36 & 0  & Santa Fe, Teusaquillo, Chapinero \\
+    3 & 16 & 2,10 & 32 & 12 & 0  & Fontibón, Teusaquillo, Engativá \\
+    4 & 30 & 0,47 & 31 & 47 & 0  & Kennedy, Soacha, Bosa \\
+    5 & 26 & 0,52 & 26 & 81 & 0  & Usme, Rafael Uribe, San Cristóbal \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{comunidades_mapas.png}
+  \caption{Comunidades de Louvain en la red de viajes (izquierda) y en la red de
+  distancias (derecha).}
+  \label{fig:comunidades}
+\end{figure}
+
+\subsection{Modelo de bloques estocásticos (SBM)}
+
+Se ajusta un SBM de Bernoulli dirigido sobre la red binaria y el número de bloques se
+elige con el ICL, que da 7 bloques (Tabla~\ref{tab:sbm}, Figura~\ref{fig:sbm}). Los bloques se ordenan por la
+razón entrada/salida (E/S) y separan papeles: cuatro residenciales (7, 1, 4 y 3) y tres de
+empleo (6, 2 y 5). El bloque 5, el núcleo del empleo (Chicó Lago, Chapinero, Los
+Mártires), tiene 6 UTAM, recibe 8 veces lo que envía y cada una recibe trabajadores de
+unas 109 UTAM. El bloque 7 es la periferia que casi no recibe (Soacha, Mosquera, bordes
+de Suba).
+
+\begin{table}[H]
+  \centering
+  \caption{Bloques del SBM de Bernoulli}
+  \label{tab:sbm}
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{rrrrrrl}
+    \toprule
+    Bloque & UTAM & E/S & \% interno & \% bajo & \% alto & Localidades \\
+    \midrule
+    7 & 15 & 0,08 & 1  & 13 & 13 & Soacha, Mosquera, Suba \\
+    1 & 32 & 0,26 & 14 & 88 & 0  & Ciudad Bolívar, Usme, Kennedy \\
+    4 & 15 & 0,50 & 9  & 73 & 7  & Usaquén, Suba, Engativá \\
+    3 & 20 & 0,85 & 26 & 35 & 0  & Kennedy, Puente Aranda, Antonio Nariño \\
+    6 & 26 & 1,97 & 39 & 8  & 12 & Suba, Engativá, Fontibón \\
+    2 & 9  & 2,11 & 11 & 11 & 0  & Teusaquillo, Engativá, Fontibón \\
+    5 & 6  & 8,14 & 29 & 17 & 17 & Chapinero, Barrios Unidos, Los Mártires \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\textwidth]{sbm_mapa.png}
+  \caption{Bloques del SBM de Bernoulli. La transparencia es la probabilidad de
+  pertenencia al bloque.}
+  \label{fig:sbm}
+\end{figure}
+
+\subsubsection*{Bondad de ajuste}
+
+Para saber si el SBM describe bien la red se simulan 100 redes con el modelo ajustado: en
+cada una, la arista $i \to j$ aparece con la probabilidad que el modelo da al par de
+bloques de $i$ y $j$. A cada red simulada se le calculan las mismas medidas que a la red
+observada y se mira si el valor observado cae dentro del rango que contiene al 95\,\% de
+las simulaciones (Tabla~\ref{tab:sbm-bondad}). La prueba vale sobre todo para medidas que
+el modelo no usa al ajustarse, como la reciprocidad y la transitividad.
+
+\begin{table}[H]
+  \centering
+  \caption{Bondad de ajuste del SBM: red observada frente a 100 redes simuladas}
+  \label{tab:sbm-bondad}
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lrrrrc}
+    \toprule
+    & & \multicolumn{3}{c}{100 redes simuladas} & \\
+    \cmidrule(lr){3-5}
+    Medida & Observada & P2,5 & Media & P97,5 & ¿Dentro? \\
+    \midrule
+    Densidad                         & 0,363  & 0,356  & 0,363  & 0,369  & Sí \\
+    Reciprocidad                     & 0,378  & 0,320  & 0,337  & 0,352  & No \\
+    Transitividad                    & 0,675  & 0,665  & 0,674  & 0,684  & Sí \\
+    Desv. est. del grado de salida   & 14,82  & 11,63  & 12,34  & 13,01  & No \\
+    Desv. est. del grado de entrada  & 30,43  & 28,19  & 28,85  & 29,49  & No \\
+    Mayor grado de entrada           & 119    & 109    & 111,9  & 115    & No \\
+    \bottomrule
+  \end{tabular}
+
+  \medskip
+  \footnotesize P2,5 y P97,5: percentiles 2,5 y 97,5 de las redes simuladas.
+\end{table}
+
+El modelo reproduce la densidad y la transitividad, pero no la reciprocidad (0,38
+observada frente a un máximo simulado de 0,35): en la red real hay más pares de UTAM que
+intercambian trabajadores en los dos sentidos de lo que el modelo espera. Tampoco reproduce
+la dispersión de los grados ni el grado del mayor centro de empleo (119 frente a un máximo
+simulado de 115): dentro de cada bloque, las UTAM no son tan parecidas como supone el
+modelo.
+
+Una comprobación más, que no necesita simular, es comparar el grado de cada UTAM con el
+grado que el modelo le asigna en promedio, la suma de sus probabilidades de arista:
+$\hat k^{\text{ent}}_j = \sum_i \hat p_{b_i b_j}$, donde $\hat p_{b_i b_j}$ es la
+probabilidad estimada de arista entre el bloque de $i$ y el de $j$. La correlación entre el
+grado observado y el esperado es 0,94 en el grado de entrada y 0,78 en el de salida (error
+medio de 8 y 7 aristas): el SBM ordena bien a las UTAM por cuántos trabajadores reciben, y
+algo peor por cuántos destinos tienen sus residentes.
+
+\subsection{Comparación de las particiones}
+
+Dos particiones de las mismas 123 UTAM se comparan con dos índices:
+\begin{itemize}
+  \item \textbf{Índice de Rand ajustado (ARI).} Toma todos los pares de UTAM y cuenta en
+        cuántos las dos particiones están de acuerdo (las dos ponen al par junto, o las
+        dos lo separan). Luego resta el acuerdo que se esperaría por azar con grupos de
+        esos tamaños y lo escala para que 1 sea acuerdo total y 0 el acuerdo del azar.
+  \item \textbf{Información mutua normalizada (NMI).} Mide cuánto se sabe de la
+        partición B al conocer el grupo de una UTAM en la partición A, dividido por la
+        información que tienen las dos particiones. Va de 0 (conocer A no dice nada de B)
+        a 1 (son la misma partición).
+\end{itemize}
+Los dos índices valen 0 cuando una de las particiones pone todas las UTAM en un solo
+grupo, porque esa partición no separa nada.
+
+Las comunidades de Louvain en la red de viajes y en la de distancias se parecen (ARI 0,49;
+NMI 0,58), mientras que Louvain y el SBM coinciden poco (ARI 0,15; NMI 0,19) porque buscan cosas
+distintas: Louvain junta las UTAM que intercambian viajes, es decir, zonas de la ciudad; el
+SBM junta las que cumplen el mismo papel (zona residencial, núcleo de empleo) aunque estén
+en distintas partes de la ciudad. En la Sección~\ref{sec:tiempo} se prueba si estos grupos
+ayudan a explicar el tiempo de viaje.

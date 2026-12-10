@@ -1,0 +1,3961 @@
+---
+title: "Redes de viajes al trabajo hacia Bogotá por UTAM (EODH 2023)"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+author: "Nombre del autor"
+date: "2026-12-03"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+**Pregunta.** ¿Cómo se organizan los viajes al trabajo en Bogotá y sus municipios
+vecinos, y qué dice esa organización sobre el tiempo que la gente tarda en llegar al
+trabajo, según su estrato y su modo de transporte?
+
+Con la Encuesta de Movilidad de Hogares 2023 se arma la red de viajes al trabajo entre
+zonas (UTAM) y se estudia en cinco pasos:
+
+1. **La red de viajes:** grados, fuerzas, centralidades, asortatividad y mezcla por nivel
+   socioeconómico, y las redes por estrato del hogar y por modo de transporte.
+2. **La red de distancias:** las mismas aristas pesadas por km.
+3. **Comparación de las redes** por nivel y por modo con las mismas medidas.
+4. **Comunidades y bloques:** Louvain (red de viajes y red de distancias) y SBM de Bernoulli.
+5. **Tiempo de viaje:** promedio y mediana por UTAM, matrices W, I de Moran, modelo de
+   rezago espacial y regresiones por viaje y de dos niveles.
+
+Al final están las conclusiones, las limitaciones y las referencias.
+
+Cada nodo es una **UTAM** (unas 120 zonas). En el código, varias columnas y objetos se
+llaman `zat` o `ZAT`, pero guardan el código de la UTAM.
+
+```{r paquetes}
+# install.packages(c("sf", "dplyr", "igraph", "ggplot2", "tidyr", "gridExtra"))
+library(sf)
+library(dplyr)
+library(tidyr)
+library(igraph)
+library(ggplot2)
+
+# Paleta de todo el documento: de claro (valores bajos) a intenso (valores altos)
+# Línea gráfica: rosa pálido, coral, rojo intermedio, vino y vino oscuro
+paleta <- c(claro = "#FFD0CD", medio_claro = "#C6655F", medio = "#B3343F", intenso = "#990320",
+            oscuro = "#6E0217")   # vino oscuro: solo para la clase más alta de las escalas
+rampa  <- colorRampPalette(paleta)
+
+scale_fill_paleta   <- function(...) discrete_scale("fill",   palette = rampa, ...)
+scale_colour_paleta <- function(...) discrete_scale("colour", palette = rampa, ...)
+```
+
+# La encuesta origen-destino
+
+## Qué es
+
+La **Encuesta de Movilidad de Hogares 2023 (EODH)** de Bogotá y 18 municipios vecinos
+registra, para cada persona de los hogares encuestados, todos los viajes de un día hábil:
+de qué zona sale (**ZAT de origen**), a qué zona llega (**ZAT de destino**), a qué hora,
+cuánto tarda, en qué modo y con qué motivo.
+
+- **Muestra:** unos 22.700 hogares, representativa por UTAM.
+- **Factor de expansión (`fexp_vj`):** cuántos viajes de la población representa cada
+  viaje encuestado. Son pesos de pseudo-selección (metodología de Rao, 2021), no el
+  inverso de las probabilidades del diseño.
+- **ZAT:** Zonas de Análisis de Transporte, la unidad espacial más fina (1.215 zonas).
+- **UTAM:** Unidades Territoriales de Análisis de Movilidad, que agrupan las ZAT (142
+  zonas). Es la escala a la que la muestra es representativa y la que se usa aquí.
+
+Con esto se arma la **matriz origen-destino**: cuántos viajes van de cada UTAM a cada UTAM
+(cada viaje toma la UTAM de su ZAT de origen y de su ZAT de destino).
+Esa matriz es una red: los nodos son las UTAM y cada par origen → destino con viajes es
+una arista.
+
+## Rutas
+
+```{r rutas}
+base <- "datos/EODH"   # ver datos/README.md para descargar la encuesta
+ruta_viajes <- file.path(base, "05_Base datos procesada", "CSV", "d. Modulo viajes.csv")
+ruta_zat    <- file.path(base, "03_Zonificacion", "ZAT2023", "ZAT2023.shp")
+ruta_utam   <- file.path(base, "03_Zonificacion", "UTAM2023", "UTAM2023.shp")
+```
+
+## Viajes al trabajo con destino Bogotá
+
+```{r viajes}
+viajes <- read.csv2(ruta_viajes, fileEncoding = "latin1")
+dim(viajes)
+
+# El factor de expansión viene como texto: el último separador es el decimal
+a_numero <- function(x) {
+  x <- trimws(as.character(x), whitespace = "[\\h\\v]")
+  x <- gsub("[.,](?=.*[.,])", "", x, perl = TRUE)
+  as.numeric(sub(",", ".", x))
+}
+
+viajes <- viajes |>
+  mutate(fexp_vj      = a_numero(fexp_vj),
+         motivo_viaje = trimws(motivo_viaje, whitespace = "[\\h\\v]"),
+         zat_ori      = trimws(as.character(zat_ori)),
+         zat_des      = trimws(as.character(zat_des)))
+
+# ZAT rurales: muy extensas y casi sin viajes (≈0,6% en total). En Bogotá son las ZAT de
+# las UPR (unidades de planeamiento rural: zona norte, cerros orientales, Usme rural) y
+# Sumapaz; en los municipios, las ZAT sin UTAM (zona rural de Soacha, Funza, Mosquera,
+# Madrid, Chía, Cajicá...). Se quitan antes de pasar a UTAM.
+zat_excluidas <- st_read(ruta_zat, quiet = TRUE) |>
+  st_drop_geometry() |>
+  filter(startsWith(UTAM, "UPR") | UTAM == "N/A") |>
+  pull(ZAT) |>
+  as.character() |>
+  union(c("796", "1151"))   # Sumapaz
+length(zat_excluidas)
+
+trabajo <- viajes |>
+  filter(motivo_viaje == "A trabajar",
+         nom_mun_des == "Bogotá",
+         !is.na(zat_ori), zat_ori != "", !is.na(zat_des), zat_des != "",
+         !zat_ori %in% zat_excluidas, !zat_des %in% zat_excluidas)
+
+# Cada ZAT pasa a su UTAM, según el shapefile de ZAT (la encuesta escribe los códigos
+# con ceros, "UTAM001"; el shapefile, "UTAM1"). Desde aquí, en el código, las columnas
+# zat_ori / zat_des y la columna ZAT guardan el código de la UTAM.
+zat_a_utam <- st_read(ruta_zat, quiet = TRUE) |>
+  st_drop_geometry() |>
+  transmute(ZAT = as.character(ZAT), UTAM = as.character(UTAM))
+
+trabajo <- trabajo |>
+  mutate(zat_ori_original = zat_ori, zat_des_original = zat_des,
+         zat_ori = zat_a_utam$UTAM[match(zat_ori, zat_a_utam$ZAT)],
+         zat_des = zat_a_utam$UTAM[match(zat_des, zat_a_utam$ZAT)]) |>
+  filter(!is.na(zat_ori), !is.na(zat_des))
+
+c(encuestados = nrow(trabajo),
+  expandidos  = round(sum(trabajo$fexp_vj, na.rm = TRUE)))
+```
+
+```{r viajes-municipio}
+# De dónde salen los viajes al trabajo hacia Bogotá
+trabajo |>
+  group_by(municipio_origen = nom_mun_ori) |>
+  summarise(encuestados = n(), expandidos = round(sum(fexp_vj, na.rm = TRUE)),
+            .groups = "drop") |>
+  mutate(pct = round(100 * expandidos / sum(expandidos), 1)) |>
+  arrange(desc(expandidos))
+```
+
+## Descriptivas: modo de transporte por estrato del hogar
+
+¿Cómo viaja al trabajo cada nivel socioeconómico? El nivel es el del **hogar** que hace el
+viaje: bajo (estratos 1-2), medio (3-4), alto (5-6) y municipio (hogares fuera de
+Bogotá, que no tienen estrato de Bogotá). Se usan todos los viajes al trabajo con destino
+Bogotá, con el factor de expansión. La fila es el nivel: cada fila suma 100%.
+
+```{r modo-por-nivel}
+desc_modo <- trabajo |>
+  mutate(
+    nivel_hogar = case_when(
+      nom_mun_ori != "Bogotá"       ~ "Municipio",
+      estra_hg %in% c("1", "2")     ~ "Bajo (1-2)",
+      estra_hg %in% c("3", "4")     ~ "Medio (3-4)",
+      estra_hg %in% c("5", "6")     ~ "Alto (5-6)",
+      TRUE                          ~ "Sin estrato"),
+    nivel_hogar = factor(nivel_hogar, levels = c("Bajo (1-2)", "Medio (3-4)", "Alto (5-6)",
+                                                 "Municipio", "Sin estrato")),
+    modo = trimws(modo_principal_agrupado, whitespace = "[\\h\\v]"),
+    modo = case_when(
+      modo == "TRANSPORTE PÚBLICO"                   ~ "Transporte público",
+      modo == "AUTO"                                 ~ "Auto",
+      modo == "MOTO"                                 ~ "Moto",
+      modo == "BICICLETA"                            ~ "Bicicleta",
+      modo %in% c("A PIE > 15 MIN", "A PIE <15 MIN") ~ "A pie",
+      TRUE                                           ~ "Otros"),
+    modo = factor(modo, levels = c("Transporte público", "Auto", "Moto", "Bicicleta",
+                                   "A pie", "Otros")),
+    duracion = a_numero(duracion_min))
+
+# Viajes, tiempo y reparto modal por estrato del hogar
+tabla_modo <- desc_modo |>
+  group_by(nivel_hogar) |>
+  summarise(encuestados = n(),
+            viajes      = round(sum(fexp_vj)),
+            tiempo_medio = round(weighted.mean(duracion, fexp_vj, na.rm = TRUE), 1),
+            .groups = "drop") |>
+  left_join(desc_modo |>
+              count(nivel_hogar, modo, wt = fexp_vj) |>
+              group_by(nivel_hogar) |>
+              mutate(pct = round(100 * n / sum(n), 1)) |>
+              ungroup() |>
+              dplyr::select(-n) |>
+              tidyr::pivot_wider(names_from = modo, values_from = pct, values_fill = 0),
+            by = "nivel_hogar")
+
+# Fila del total
+total_modo <- desc_modo |>
+  summarise(encuestados = n(), viajes = round(sum(fexp_vj)),
+            tiempo_medio = round(weighted.mean(duracion, fexp_vj, na.rm = TRUE), 1)) |>
+  bind_cols(desc_modo |> count(modo, wt = fexp_vj) |>
+              mutate(pct = round(100 * n / sum(n), 1)) |> dplyr::select(-n) |>
+              tidyr::pivot_wider(names_from = modo, values_from = pct)) |>
+  mutate(nivel_hogar = "Total")
+
+knitr::kable(bind_rows(tabla_modo |> mutate(nivel_hogar = as.character(nivel_hogar)),
+                       total_modo),
+             format.args = list(big.mark = "."),
+             col.names = c("Estrato del hogar", "Encuestados", "Viajes", "Tiempo medio (min)",
+                           paste(names(tabla_modo)[-(1:4)], "(%)")))
+```
+
+Tiempo medio del viaje (minutos, ponderado) según el nivel del hogar y el modo. Las
+celdas con menos de 20 viajes encuestados quedan vacías (—), porque el promedio no es
+confiable:
+
+```{r tiempo-por-modo-nivel}
+celda_tiempo <- function(d) {
+  d |>
+    filter(modo != "Otros", !is.na(duracion)) |>
+    group_by(modo) |>
+    summarise(n = n(), t = weighted.mean(duracion, fexp_vj), .groups = "drop")
+}
+tiempo_modo <- desc_modo |>
+  filter(nivel_hogar != "Sin estrato") |>
+  group_by(nivel_hogar) |>
+  group_modify(~ celda_tiempo(.x)) |>
+  ungroup() |>
+  bind_rows(celda_tiempo(desc_modo |> filter(nivel_hogar != "Sin estrato")) |>
+              mutate(nivel_hogar = "Total")) |>
+  mutate(nivel_hogar = factor(nivel_hogar, levels = c(levels(desc_modo$nivel_hogar), "Total")),
+         t = ifelse(n < 20, NA, round(t, 1))) |>
+  dplyr::select(-n) |>
+  tidyr::pivot_wider(names_from = modo, values_from = t) |>
+  arrange(nivel_hogar)
+
+knitr::kable(tiempo_modo, na = "—",
+             col.names = c("Estrato del hogar", paste(names(tiempo_modo)[-1], "(min)")))
+```
+
+```{r tiempo-por-modo-nivel-grafica, fig.width=9, fig.height=4.5}
+g_tiempo_modo <- tiempo_modo |>
+  filter(nivel_hogar != "Total") |>
+  tidyr::pivot_longer(-nivel_hogar, names_to = "modo", values_to = "tiempo") |>
+  filter(!is.na(tiempo)) |>
+  mutate(modo = factor(modo, levels = c("Transporte público", "Auto", "Moto",
+                                        "Bicicleta", "A pie"))) |>
+  ggplot(aes(x = nivel_hogar, y = tiempo, fill = modo)) +
+  geom_col(position = position_dodge(width = 0.85), width = 0.8, colour = "white",
+           linewidth = 0.2) +
+  geom_text(aes(label = round(tiempo)), position = position_dodge(width = 0.85),
+            vjust = -0.4, size = 2.8, colour = "grey25") +
+  scale_fill_manual(values = c("Transporte público" = paleta[["intenso"]],
+                               "Auto" = paleta[["medio"]], "Moto" = paleta[["medio_claro"]],
+                               "Bicicleta" = "#8C5D33", "A pie" = "#A67329"), name = NULL) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.08))) +
+  labs(x = NULL, y = "Tiempo medio del viaje (min)",
+       title = "Tiempo medio del viaje al trabajo según el estrato del hogar y el modo") +
+  theme_minimal() +
+  theme(legend.position = "bottom", panel.grid.major.x = element_blank())
+g_tiempo_modo
+
+dir.create("figuras_latex", showWarnings = FALSE)
+ggsave("figuras_latex/tiempo_por_modo_nivel.png", g_tiempo_modo, width = 9, height = 4.5,
+       dpi = 300, bg = "white")
+```
+
+```{r modo-por-nivel-grafica, fig.width=8, fig.height=4}
+g_modo_nivel <- desc_modo |>
+  filter(nivel_hogar != "Sin estrato") |>
+  count(nivel_hogar, modo, wt = fexp_vj) |>
+  group_by(nivel_hogar) |>
+  mutate(pct = 100 * n / sum(n)) |>
+  ungroup() |>
+  ggplot(aes(x = pct, y = factor(nivel_hogar, levels = rev(levels(nivel_hogar))), fill = modo)) +
+  geom_col(colour = "white", linewidth = 0.2) +
+  scale_fill_manual(values = c("Transporte público" = paleta[["intenso"]],
+                               "Auto" = paleta[["medio"]], "Moto" = paleta[["medio_claro"]],
+                               "Bicicleta" = "#8C5D33", "A pie" = "#A67329",
+                               "Otros" = "grey85"), name = NULL) +
+  labs(x = "% de los viajes al trabajo (expandidos)", y = NULL,
+       title = "Modo de transporte al trabajo según el estrato del hogar") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+g_modo_nivel
+
+# Copia en alta resolución para el informe en LaTeX
+dir.create("figuras_latex", showWarnings = FALSE)
+ggsave("figuras_latex/modo_por_nivel.png", g_modo_nivel, width = 8, height = 4,
+       dpi = 300, bg = "white")
+```
+
+**Cómo leerlo.**
+
+- **El transporte público es el modo de casi la mitad de los viajes** (46%), y su peso baja
+  con el nivel del hogar: 48% en el nivel bajo, 43% en el medio y 22% en el alto. En los
+  municipios sube a 59%: es casi la única forma de llegar a Bogotá.
+- **El auto es el modo del nivel alto:** casi la mitad de sus viajes (49%), frente a 17%
+  en el medio y menos de 6% en el bajo.
+- **La moto y la bicicleta pesan más en el nivel bajo** (13% y 12%), y **a pie** se hace
+  cerca del 17% de los viajes de los niveles bajo y medio: son trabajos cerca de casa.
+- **El tiempo medio crece a medida que baja el nivel:** 45 minutos en el alto, 54 en el
+  medio, 65 en el bajo y 93 en los municipios.
+- **Con el mismo modo, el nivel bajo también tarda más** (segunda tabla). La diferencia
+  entre niveles no se debe solo a que el nivel bajo use más el transporte público: también
+  dentro de cada modo sus viajes son más largos, sobre todo porque vive más lejos del
+  empleo.
+
+El estrato y el modo de transporte van juntos: quienes tienen menos ingresos dependen más
+del transporte público y viajan más tiempo. Por eso los modelos de tiempo de viaje (al
+final del documento) comparan los modos **dentro** de cada nivel.
+
+Nota: aquí entran todos los viajes al trabajo con destino Bogotá, también los que no
+salen de la zona; por eso los porcentajes cambian un poco frente a los de las redes por
+modo, que solo cuentan viajes entre zonas distintas. Los 34 viajes de hogares de Bogotá
+sin estrato se muestran aparte.
+
+
+## Zonas (UTAM)
+
+Las **UTAM** (Unidades Territoriales de Análisis de Movilidad) agrupan las ZAT: en Bogotá
+equivalen más o menos a las UPZ, y en los municipios suelen ser el casco urbano entero
+(Soacha tiene 6 y Mosquera 2; los demás, 1). Se quitan las UPR (zona rural de Bogotá).
+Cada UTAM toma el municipio que tienen sus ZAT.
+
+```{r zat}
+mun_de_utam <- st_read(ruta_zat, quiet = TRUE) |>
+  st_drop_geometry() |>
+  filter(!as.character(ZAT) %in% zat_excluidas) |>
+  count(UTAM, NOMMun) |>
+  group_by(UTAM) |> slice_max(n, n = 1, with_ties = FALSE) |> ungroup()
+
+zat <- st_read(ruta_utam, quiet = TRUE) |>
+  st_zm(drop = TRUE) |>                 # la dimensión Z incompleta rompe los centroides
+  st_transform(3116) |>                 # MAGNA-SIRGAS Bogotá, en metros
+  filter(!startsWith(UTAM, "UPR")) |>
+  mutate(ZAT = as.character(UTAM)) |>
+  left_join(mun_de_utam |> dplyr::select(UTAM, NOMMun), by = "UTAM")
+
+nrow(zat)
+
+stopifnot(!any(duplicated(zat$ZAT)))
+
+coord <- st_coordinates(st_point_on_surface(zat))   # punto siempre dentro del polígono
+rownames(coord) <- zat$ZAT
+
+# UTAM de la encuesta que no están en el shapefile de UTAM (la UTAM63 tiene un solo
+# viaje encuestado y se pierde)
+setdiff(unique(c(trabajo$zat_ori, trabajo$zat_des)), zat$ZAT)
+```
+
+## Sin división de zonas mixtas
+
+Las UTAM que mezclan estratos no se dividen en varios nodos: más de un tercio
+mezclan estratos muy distintos (ver "Mezcla de estratos en cada UTAM" más adelante), así
+que dividirlas cambiaría la unidad de análisis. Cada UTAM es un solo nodo; las redes por estrato usan el estrato del
+**hogar**, no el de la zona.
+
+```{r zat-mixtas}
+# Funciones de compatibilidad: cada nodo ya es una UTAM
+zat_base     <- function(x) x
+zat_mixtas   <- character(0)
+trabajo      <- trabajo |> mutate(zat_ori_base = zat_ori)
+```
+
+## Matriz origen-destino
+
+Cada fila es un par (UTAM de origen, UTAM de destino) con al menos un viaje al trabajo.
+
+- `viajes`: viajes expandidos (estimador de Horvitz-Thompson del total del par).
+- `encuestados`: viajes en la muestra.
+- `km`: distancia en línea recta entre los centroides de las dos UTAM.
+
+```{r od}
+od <- trabajo |>
+  filter(zat_base(zat_ori) %in% zat$ZAT, zat_des %in% zat$ZAT) |>
+  group_by(zat_ori, zat_des) |>
+  summarise(viajes      = sum(fexp_vj, na.rm = TRUE),
+            encuestados = n(),
+            .groups = "drop") |>
+  mutate(km = sqrt((coord[zat_ori, "X"] - coord[zat_des, "X"])^2 +
+                   (coord[zat_ori, "Y"] - coord[zat_des, "Y"])^2) / 1000)
+
+# Los viajes dentro de la misma UTAM no conectan zonas distintas: se reportan y se quitan
+internos <- od |> filter(zat_base(zat_ori) == zat_des)
+od       <- od |> filter(zat_base(zat_ori) != zat_des)
+
+c(pares_od          = nrow(od),
+  pct_viajes_internos = round(100 * sum(internos$viajes) /
+                                (sum(internos$viajes) + sum(od$viajes)), 1))
+
+od |> arrange(desc(viajes)) |> head(10)
+write.csv(od, "matriz_od_utam.csv", row.names = FALSE)
+```
+
+Atributos de los nodos: municipio y si están en Bogotá.
+
+```{r nodos}
+nodos_zat <- data.frame(ZAT = unique(c(od$zat_ori, od$zat_des))) |>
+  mutate(zat_original = zat_base(ZAT)) |>
+  left_join(zat |> st_drop_geometry() |>
+              dplyr::select(zat_original = ZAT, municipio = NOMMun, UTAM),
+            by = "zat_original") |>
+  mutate(bogota = !is.na(municipio) & municipio == "Bogotá")
+
+nrow(nodos_zat)
+table(nodos_zat$bogota)
+```
+
+# Red 1: red de viajes
+
+## Construcción
+
+- **Nodos:** las UTAM con al menos un viaje al trabajo.
+- **Aristas:** dirigidas, de la UTAM de origen a la de destino.
+- **Peso:** número de viajes expandidos.
+
+Medidas por nodo:
+
+- **Grado de entrada:** de cuántas UTAM distintas llegan trabajadores.
+- **Grado de salida:** a cuántas UTAM distintas van a trabajar sus residentes.
+- **Fuerza de entrada / salida:** cuántos viajes llegan / salen (suma de pesos).
+
+```{r red-viajes}
+g_viajes <- graph_from_data_frame(
+  od |> transmute(from = zat_ori, to = zat_des, weight = viajes, encuestados, km),
+  directed = TRUE, vertices = nodos_zat)
+
+g_viajes
+```
+
+## Medidas generales
+
+```{r red-viajes-medidas}
+medidas_red <- function(g) {
+  data.frame(nodos         = vcount(g),
+             aristas       = ecount(g),
+             densidad      = round(edge_density(g), 4),
+             reciprocidad  = round(reciprocity(g), 3),
+             transitividad = round(transitivity(as_undirected(g, mode = "collapse"),
+                                                type = "global"), 3),
+             componente_gigante = max(components(g, mode = "weak")$csize))
+}
+medidas_red(g_viajes)
+```
+
+Nota: solo hay viajes **con destino Bogotá**, así que las UTAM de los municipios envían
+trabajadores pero no reciben: su grado de entrada es 0.
+
+## Grados y fuerzas
+
+```{r red-viajes-grados}
+grados <- data.frame(
+  ZAT            = V(g_viajes)$name,
+  municipio      = V(g_viajes)$municipio,
+  bogota         = V(g_viajes)$bogota,
+  grado_entrada  = degree(g_viajes, mode = "in"),
+  grado_salida   = degree(g_viajes, mode = "out"),
+  viajes_entrada = strength(g_viajes, mode = "in"),
+  viajes_salida  = strength(g_viajes, mode = "out"))
+
+summary(grados[, c("grado_entrada", "grado_salida", "viajes_entrada", "viajes_salida")])
+
+# UTAM que más atraen (destinos de trabajo) y que más envían (residenciales)
+grados |> arrange(desc(grado_entrada)) |> head(10)
+grados |> arrange(desc(grado_salida))  |> head(10)
+```
+
+```{r red-viajes-hist, fig.width=10, fig.height=4}
+grados |>
+  filter(bogota) |>
+  pivot_longer(c(grado_entrada, grado_salida), names_to = "tipo", values_to = "grado") |>
+  ggplot(aes(grado, fill = tipo)) +
+  geom_histogram(bins = 40, colour = "white", show.legend = FALSE) +
+  facet_wrap(~ tipo, labeller = as_labeller(c(grado_entrada = "Grado de entrada",
+                                              grado_salida  = "Grado de salida"))) +
+  scale_fill_manual(values = c(grado_entrada = paleta[["intenso"]],
+                               grado_salida  = paleta[["medio"]])) +
+  labs(x = "Grado", y = "UTAM", subtitle = "UTAM de Bogotá") +
+  theme_minimal()
+```
+
+```{r red-viajes-loglog, fig.width=6, fig.height=4}
+# Distribución acumulada del grado de entrada (escala log-log)
+dd <- degree_distribution(g_viajes, mode = "in", cumulative = TRUE)
+data.frame(k = seq_along(dd) - 1, p = dd) |>
+  filter(k > 0, p > 0) |>
+  ggplot(aes(k, p)) +
+  geom_point(colour = paleta[["intenso"]], size = 1) +
+  scale_x_log10() + scale_y_log10() +
+  labs(x = "Grado de entrada (k)", y = "P(K ≥ k)") +
+  theme_minimal()
+```
+
+## Más medidas de la red
+
+| Medida | Qué mide |
+|---|---|
+| Grado medio $\langle k \rangle$ | A cuántas UTAM distintas envía trabajadores cada UTAM, en promedio |
+| Fuerza media $\langle s \rangle$ | Cuántos viajes (expandidos) envía cada UTAM a otras, en promedio |
+| Reciprocidad | Proporción de aristas que existen en los dos sentidos |
+| Transitividad global | Proporción de tríos conectados (A–B–C) que cierran el triángulo (red no dirigida) |
+| Transitividad local media | Promedio, por UTAM, de qué tan conectados están entre sí sus vecinos |
+| Camino medio $\langle d \rangle$ | Número promedio de pasos (aristas) para ir de una UTAM a otra |
+| Diámetro | El camino más corto más largo de la red, en pasos |
+| Centralización de entrada | 0 si todas las UTAM reciben de igual número de UTAM; 1 si una sola recibe de todas |
+| Concentración del empleo | % de los viajes que llegan al 10% de las UTAM que más reciben |
+
+```{r medidas-generales-2}
+g_nd <- as_undirected(g_viajes, mode = "collapse")
+s_in <- strength(g_viajes, mode = "in")
+
+data.frame(
+  medida = c("Nodos", "Aristas", "Densidad", "Grado medio <k>", "Fuerza media <s>",
+             "Reciprocidad", "Transitividad global", "Transitividad local media",
+             "Camino medio <d> (pasos)", "Diámetro (pasos)",
+             "Centralización de entrada", "Centralización de salida",
+             "Concentración: % de viajes que llegan al 10% de UTAM"),
+  valor = c(vcount(g_viajes), ecount(g_viajes),
+            round(edge_density(g_viajes), 4),
+            round(mean(degree(g_viajes, mode = "out")), 2),
+            round(mean(strength(g_viajes, mode = "out"))),
+            round(reciprocity(g_viajes), 3),
+            round(transitivity(g_nd, type = "global"), 3),
+            round(transitivity(g_nd, type = "average"), 3),
+            round(mean_distance(g_viajes, directed = TRUE, unconnected = TRUE,
+                                weights = NA), 2),
+            diameter(g_viajes, directed = TRUE, unconnected = TRUE, weights = NA),
+            round(centr_degree(g_viajes, mode = "in")$centralization, 3),
+            round(centr_degree(g_viajes, mode = "out")$centralization, 3),
+            round(100 * sum(sort(s_in, decreasing = TRUE)[1:ceiling(0.1 * length(s_in))]) /
+                    sum(s_in), 1)))
+```
+
+**¿El grado depende de la muestra?** Una UTAM con más viajes encuestados tiene más
+aristas solo por eso. Si la correlación es alta (> 0,7), conviene apoyarse en la fuerza
+(viajes expandidos) más que en el grado.
+
+```{r grado-muestra}
+encuestados_ori <- trabajo |> count(ZAT = zat_ori, name = "encuestados")
+grados_m <- grados |> left_join(encuestados_ori, by = "ZAT")
+cor(grados_m$grado_salida, grados_m$encuestados, use = "complete.obs")
+```
+
+**Resultado: la correlación es alta (≈ 0,90)**: el grado de salida sigue
+dependiendo mucho de cuántos viajes se encuestaron. Esto tiene consecuencias para todo el documento:
+
+- El **grado** y las medidas que solo miran si una arista existe (densidad, grado medio,
+  asortatividad de grado, transitividad, la red binaria del SBM) reflejan en buena parte
+  **dónde se encuestó más**, no solo cómo viaja la gente.
+- Para hablar de **cuánta gente** va de un lugar a otro se usan la **fuerza** y los
+  **viajes expandidos**, que sí corrigen por el tamaño de la muestra.
+- Al comparar redes (por nivel, por modo), las que tienen menos encuestados tienen menos
+  aristas y menor grado también por eso.
+
+
+**Transitividad local frente al grado:** en muchas redes reales las UTAM con pocos
+vecinos tienen vecinos muy conectados entre sí, y las UTAM muy conectadas (centros)
+unen zonas que no se conectan entre ellas.
+
+```{r transitividad-local, fig.width=6, fig.height=4}
+data.frame(grado = degree(g_nd), C = transitivity(g_nd, type = "local")) |>
+  filter(!is.na(C)) |>
+  ggplot(aes(grado, C)) +
+  geom_point(alpha = 0.3, size = 0.8) +
+  geom_smooth(method = "loess", colour = paleta[["intenso"]]) +
+  scale_x_log10() +
+  labs(x = "Grado (log)", y = "Transitividad local") +
+  theme_minimal()
+```
+
+## Estrato de las UTAM
+
+Para la asortatividad y la mezcla, cada UTAM recibe un nivel: el estrato predominante
+(ponderado) de los hogares de los viajes que salen de ella, agrupado en bajo (1-2),
+medio (3-4) y alto (5-6). Las UTAM de los municipios son "Municipio". Las UTAM de Bogotá
+sin hogares encuestados quedarían "Sin dato" (por UTAM no hay ninguna). Al ser zonas más
+grandes, solo 7 UTAM quedan de nivel alto: el estrato alto suele ser minoría dentro de su
+UTAM.
+
+```{r nivel-zat}
+niveles <- c("Alto (5-6)", "Medio (3-4)", "Bajo (1-2)", "Mixta", "Municipio")
+
+nivel_zat <- trabajo |>
+  filter(estra_hg %in% as.character(1:6)) |>
+  count(ZAT = zat_ori, estra_hg, wt = fexp_vj) |>
+  group_by(ZAT) |>
+  slice_max(n, n = 1, with_ties = FALSE) |>
+  ungroup() |>
+  transmute(ZAT, estrato = estra_hg)
+
+grados <- grados |>
+  left_join(nivel_zat, by = "ZAT") |>
+  mutate(nivel = case_when(
+    !bogota                         ~ "Municipio",
+    ZAT %in% zat_mixtas             ~ "Mixta",        # nodo de destino de una UTAM mixta
+    estrato %in% c("1", "2")        ~ "Bajo (1-2)",
+    estrato %in% c("3", "4")        ~ "Medio (3-4)",
+    estrato %in% c("5", "6")        ~ "Alto (5-6)",
+    TRUE                            ~ "Sin dato"),
+    nivel = factor(nivel, levels = c(niveles, "Sin dato")))
+
+V(g_viajes)$nivel <- as.character(grados$nivel[match(V(g_viajes)$name, grados$ZAT)])
+V(g_viajes)$nivel[is.na(V(g_viajes)$nivel)] <- "Sin dato"
+table(V(g_viajes)$nivel)
+```
+
+### Medidas por estrato
+
+```{r medidas-nivel}
+grados |>
+  group_by(nivel) |>
+  summarise(UTAM           = n(),
+            grado_salida   = round(mean(grado_salida), 1),
+            grado_entrada  = round(mean(grado_entrada), 1),
+            viajes_salida  = round(mean(viajes_salida)),
+            viajes_entrada = round(mean(viajes_entrada)),
+            .groups = "drop")
+```
+
+## Asortatividad
+
+Mide si las UTAM se conectan con UTAM **parecidas** (positiva) o **distintas** (negativa).
+Va de −1 a 1; cerca de 0, sin patrón. No usa los pesos: cada arista cuenta igual.
+
+- **Grado (salida → entrada):** ¿las UTAM que envían a muchas UTAM mandan trabajadores a
+  UTAM que reciben de muchas?
+- **Grado de entrada → entrada:** ¿los centros de empleo se conectan entre sí?
+- **Nivel socioeconómico:** ¿las UTAM de un nivel envían trabajadores a UTAM del mismo
+  nivel? (homofilia). Se calcula sin las UTAM "Sin dato".
+- **Bogotá / municipio.**
+- **Distancia de salida:** ¿las UTAM cuyos residentes viajan lejos se conectan con UTAM
+  cuyos residentes también viajan lejos?
+
+```{r asortatividad}
+g_niv <- induced_subgraph(g_viajes, V(g_viajes)[nivel != "Sin dato"])
+
+# Tipos enteros 1..k, sin NA (assortativity_nominal no acepta NA)
+tipo_niv <- as.integer(factor(as.character(grados$nivel[match(V(g_niv)$name, grados$ZAT)]),
+                              levels = niveles))
+tipo_bog <- ifelse(V(g_viajes)$bogota %in% TRUE, 2L, 1L)
+if (anyNA(tipo_niv))
+  stop("Hay UTAM sin nivel en g_niv: ", paste(V(g_niv)$name[is.na(tipo_niv)], collapse = ", "),
+       ". Reinicia R y corre los chunks en orden.")
+
+data.frame(
+  asortatividad = c("Grado (salida -> entrada)", "Grado (entrada -> entrada)",
+                    "Estrato", "Bogotá / municipio"),
+  valor = round(c(
+    assortativity(g_viajes, values = degree(g_viajes, mode = "out"),
+                  values.in = degree(g_viajes, mode = "in"), directed = TRUE),
+    assortativity(g_viajes, values = degree(g_viajes, mode = "in"),
+                  values.in = degree(g_viajes, mode = "in"), directed = TRUE),
+    assortativity_nominal(g_niv, types = tipo_niv, directed = TRUE),
+    assortativity_nominal(g_viajes, types = tipo_bog, directed = TRUE)), 3))
+```
+
+### Matriz de mezcla por estrato (con pesos)
+
+De los viajes que salen de UTAM de cada nivel (filas), qué porcentaje va a UTAM de cada
+nivel (columnas). Si la diagonal es alta, hay homofilia: se trabaja en zonas del mismo
+nivel.
+
+```{r mezcla}
+od |>
+  mutate(nivel_ori = grados$nivel[match(zat_ori, grados$ZAT)],
+         nivel_des = grados$nivel[match(zat_des, grados$ZAT)]) |>
+  group_by(nivel_ori, nivel_des) |>
+  summarise(viajes = sum(viajes), .groups = "drop") |>
+  group_by(nivel_ori) |>
+  mutate(pct = round(100 * viajes / sum(viajes), 1)) |>
+  dplyr::select(-viajes) |>
+  pivot_wider(names_from = nivel_des, values_from = pct, values_fill = 0)
+```
+
+## Redes por estrato del hogar y por modo: medidas
+
+Las medidas de las redes de cada nivel socioeconómico del hogar y de cada modo de
+transporte (tablas 3 y 4 de Lotero et al., 2016, más las de distancia y asortatividad) se calculan
+al final, en la sección "Comparación de las redes por estrato y por modo", ya sobre el área
+de estudio.
+
+## Centralidades
+
+- **PageRank:** una UTAM es importante si recibe trabajadores de UTAM importantes (con
+  pesos = viajes).
+- **Autoridad / concentrador (HITS):** las autoridades son destinos que reciben de
+  buenos concentradores; los concentradores envían a buenas autoridades. Separan
+  centros de empleo y zonas residenciales.
+
+```{r centralidades}
+# hits_scores() en igraph >= 2.1; hub_score()/authority_score() en versiones anteriores
+if (exists("hits_scores", envir = asNamespace("igraph"))) {
+  hits_a <- hits_scores(g_viajes, weights = E(g_viajes)$weight)
+} else {
+  hits_a <- list(hub       = hub_score(g_viajes, weights = E(g_viajes)$weight)$vector,
+                 authority = authority_score(g_viajes, weights = E(g_viajes)$weight)$vector)
+}
+
+grados <- grados |>
+  mutate(pagerank   = page_rank(g_viajes, weights = E(g_viajes)$weight)$vector[ZAT],
+         autoridad  = hits_a$authority[ZAT],
+         concentrador = hits_a$hub[ZAT])
+
+grados |> arrange(desc(pagerank)) |>
+  dplyr::select(ZAT, municipio, nivel, pagerank, grado_entrada, viajes_entrada) |> head(10)
+
+grados |> arrange(desc(concentrador)) |>
+  dplyr::select(ZAT, municipio, nivel, concentrador, grado_salida, viajes_salida) |> head(10)
+```
+
+**Cuidado al leer estas centralidades.**
+
+- **PageRank** supone que lo que llega a un nodo sigue fluyendo hacia otros (como un
+  navegante que salta de página en página). En los viajes al trabajo eso no pasa: cada
+  persona hace un solo salto, de su casa a su trabajo, y no sigue hacia otra UTAM. Por eso
+  "recibir trabajadores de UTAM importantes" no tiene un significado claro aquí, y PageRank
+  termina pareciéndose a la fuerza de entrada. Para identificar **centros de empleo** es
+  más directo usar los **viajes que llegan** (fuerza de entrada) o la **autoridad**.
+- **HITS** es sensible a los pesos grandes: el primer concentrador (UTAM28, El Rincón, Suba) tiene 1 y el segundo
+  0,81. Los concentradores son grandes zonas residenciales de nivel bajo (El Rincón,
+  Tibabuyes, Ismael Perdomo, Bosa Central) y las autoridades, los centros de empleo
+  (Chicó Lago, Chapinero, La Sabana, Las Nieves). Aun así, los puntajes se leen como
+  orden aproximado, no como magnitudes.
+
+
+## Mapas: tamaño del nodo según entrada y salida
+
+Cada UTAM se dibuja en su centroide. Se espera que las UTAM de la **periferia** sean grandes
+en la salida y los **centros de empleo** sean grandes en la entrada.
+
+```{r red-viajes-mapas-fun}
+puntos <- st_as_sf(data.frame(grados, X = coord[grados$ZAT, "X"], Y = coord[grados$ZAT, "Y"]),
+                   coords = c("X", "Y"), crs = 3116)
+
+lim_bogota <- st_bbox(zat[zat$NOMMun == "Bogotá", ])
+
+# UTAM y localidades (las localidades se obtienen uniendo las UTAM de Bogotá)
+utam <- st_read(ruta_utam, quiet = TRUE) |>
+  st_zm(drop = TRUE) |>
+  st_transform(3116)
+
+localidades <- utam |>
+  filter(MUNNombre == "BOGOTA", LOCNombre != "SUMAPAZ") |>
+  group_by(localidad = tools::toTitleCase(tolower(LOCNombre))) |>
+  summarise(.groups = "drop")
+
+# Etiquetas: punto dentro de la parte de cada localidad que cae en el recuadro del mapa
+etiquetas_loc <- localidades |>
+  st_intersection(st_as_sfc(lim_bogota)) |>
+  st_point_on_surface()
+
+# Municipios principales (mismo criterio que la sección "Área de estudio": aportan al
+# menos el 0,2% de los viajes al trabajo expandidos). Se calculan aquí para dibujarlos
+# con su nombre en todos los mapas.
+mun_principales_mapa <- trabajo |>
+  filter(zat_base(zat_ori) != zat_des) |>
+  count(municipio = nom_mun_ori, wt = fexp_vj) |>
+  filter(100 * n / sum(n) >= 0.2) |>
+  pull(municipio)
+
+limites_mun <- zat |>
+  filter(!is.na(NOMMun)) |>
+  group_by(NOMMun) |>
+  summarise(geometry = st_union(geometry), .groups = "drop")
+
+mun_estudio   <- limites_mun |> filter(NOMMun %in% setdiff(mun_principales_mapa, "Bogotá"))
+etiquetas_mun <- st_point_on_surface(mun_estudio)
+
+# Recuadro de todos los mapas: Bogotá y municipios principales, con margen para los nombres
+lim_estudio <- st_bbox(zat |> filter(NOMMun %in% mun_principales_mapa))
+xy_mun <- st_coordinates(etiquetas_mun)
+lim_estudio <- c(xmin = min(lim_estudio[["xmin"]], min(xy_mun[, "X"]) - 3000),
+                 xmax = max(lim_estudio[["xmax"]], max(xy_mun[, "X"]) + 3000),
+                 ymin = min(lim_estudio[["ymin"]], min(xy_mun[, "Y"]) - 1000),
+                 ymax = max(lim_estudio[["ymax"]], max(xy_mun[, "Y"]) + 1000))
+
+# Capas comunes: fondo (UTAM, localidades, municipios) y nombres, que van encima de todo
+capa_fondo <- function(relleno = "grey97") list(
+  geom_sf(data = utam, fill = relleno, colour = "grey75", linewidth = 0.2),
+  geom_sf(data = localidades, fill = NA, colour = "grey30", linewidth = 0.5),
+  geom_sf(data = mun_estudio, fill = NA, colour = "grey30", linewidth = 0.5,
+          linetype = "dashed"))
+
+capa_limites <- function() list(
+  geom_sf(data = localidades, fill = NA, colour = "grey15", linewidth = 0.45),
+  geom_sf(data = mun_estudio, fill = NA, colour = "grey15", linewidth = 0.45,
+          linetype = "dashed"))
+
+capa_nombres <- function(tam = 2.5) list(
+  geom_sf_text(data = etiquetas_loc, aes(label = localidad),
+               size = tam, fontface = "bold", colour = "grey10"),
+  geom_sf_text(data = etiquetas_mun, aes(label = NOMMun),
+               size = tam + 0.4, fontface = "bold.italic", colour = "grey10"))
+
+encuadre <- function() coord_sf(xlim = lim_estudio[c("xmin", "xmax")],
+                                ylim = lim_estudio[c("ymin", "ymax")], datum = NA)
+
+# Rangos por quintiles para colorear los puntos (cada rango tiene ~20% de las UTAM)
+rangos <- function(x, n = 5) {
+  redondear <- if (max(x) < 1) function(v) signif(v, 2) else round
+  br  <- unique(redondear(quantile(x, probs = seq(0, 1, length.out = n + 1))))
+  br[1] <- min(br[1], min(x)); br[length(br)] <- max(br[length(br)], max(x))
+  fmt <- function(v) format(redondear(v), big.mark = ".", decimal.mark = ",",
+                            scientific = FALSE, trim = TRUE)
+  cut(x, breaks = br, include.lowest = TRUE,
+      labels = paste(fmt(head(br, -1)), "–", fmt(br[-1])))
+}
+
+# var: tamaño del punto. var_color: variable cuyos rangos dan el color (paleta del
+# documento: más intenso = más viajes)
+# (por defecto los viajes en el mismo sentido; si no aplica, la misma var).
+mapa_nodos <- function(var, titulo, leyenda,
+                       var_color = NULL, leyenda_color = "Viajes (rango)") {
+  if (is.null(var_color))
+    var_color <- switch(sub("_.*", "", var), grado = sub("grado", "viajes", var), var)
+  datos <- puntos |>
+    filter(.data[[var]] > 0, municipio %in% mun_principales_mapa) |>
+    arrange(.data[[var]])
+  datos$rango <- rangos(datos[[var_color]])
+  ggplot() +
+    capa_fondo() +
+    geom_sf(data = datos, aes(size = .data[[var]], fill = rango),
+            shape = 21, colour = "grey35", stroke = 0.15, alpha = 0.85) +
+    capa_nombres() +
+    scale_size_area(max_size = 9, guide = guide_legend(override.aes = list(fill = "grey60"))) +
+    scale_fill_paleta(drop = FALSE, guide = guide_legend(override.aes = list(size = 4, alpha = 1))) +
+    labs(size = leyenda, fill = if (var_color == var) paste(leyenda, "(rango)") else leyenda_color,
+         title = titulo) +
+    encuadre() +
+    theme_void()
+}
+```
+
+```{r mapa-salida, fig.width=8, fig.height=9}
+mapa_nodos("grado_salida", "Grado de salida: a cuántas UTAM van a trabajar sus residentes",
+           "Aristas")
+```
+
+```{r mapa-entrada, fig.width=8, fig.height=9}
+mapa_nodos("grado_entrada", "Grado de entrada: de cuántas UTAM llegan trabajadores",
+           "Aristas")
+```
+
+PageRank (sección "Centralidades"):
+
+```{r mapa-pagerank, fig.width=8, fig.height=9}
+puntos$pagerank <- grados$pagerank[match(puntos$ZAT, grados$ZAT)]
+mapa_nodos("pagerank", "PageRank: centros de empleo de la red", "PageRank")
+```
+
+Con el número de **viajes** (fuerza) en lugar del número de aristas:
+
+```{r mapa-fuerza, fig.width=14, fig.height=8}
+gridExtra::grid.arrange(
+  mapa_nodos("viajes_salida",  "Viajes que salen",  "Viajes"),
+  mapa_nodos("viajes_entrada", "Viajes que llegan", "Viajes"),
+  ncol = 2)
+```
+
+## Mapa de los flujos
+
+El 5% de los pares con más viajes.
+
+```{r mapa-flujos, fig.width=8, fig.height=9}
+top <- od |> filter(viajes >= quantile(viajes, 0.95)) |> arrange(viajes)
+
+ggplot() +
+  capa_fondo() +
+  geom_segment(data = top,
+               aes(x = coord[zat_ori, "X"], y = coord[zat_ori, "Y"],
+                   xend = coord[zat_des, "X"], yend = coord[zat_des, "Y"],
+                   linewidth = viajes, alpha = viajes),
+               colour = paleta[["intenso"]]) +
+  scale_linewidth(range = c(0.1, 1.5)) +
+  scale_alpha(range = c(0.2, 0.9)) +
+  capa_nombres() +
+  encuadre() +
+  labs(title = "Principales flujos de viajes al trabajo", linewidth = "Viajes",
+       alpha = "Viajes") +
+  theme_void()
+```
+
+## Área de estudio: Bogotá y municipios principales
+
+Los municipios lejanos aportan pocos viajes y tienen UTAM enormes cuyo centroide resume mal dónde vive la gente. **De aquí en adelante** el
+análisis se limita a Bogotá y los municipios que aportan al menos el **0,2% de los
+viajes al trabajo** (expandidos) hacia Bogotá. Se usa el total expandido y no el número
+de encuestados porque algunos municipios tienen muestra pero muy pocos viajes en la
+población (Cota, Sopó, Tabio). Se quedan solo los viajes cuyo origen y destino están en
+esas UTAM, y se reconstruyen la red de viajes y las medidas por nodo.
+
+```{r municipios-datos}
+umbral_pct <- 0.2
+
+datos_mun <- trabajo |>
+  filter(zat_base(zat_ori) != zat_des) |>
+  group_by(municipio = nom_mun_ori) |>
+  summarise(encuestados = n(),
+            expandidos  = round(sum(fexp_vj, na.rm = TRUE)),
+            utam_origen = n_distinct(zat_ori),
+            .groups = "drop") |>
+  mutate(pct = round(100 * expandidos / sum(expandidos), 2),
+         se_queda = pct >= umbral_pct) |>
+  arrange(desc(expandidos))
+
+datos_mun
+```
+
+```{r municipios-grafica, fig.width=8, fig.height=6}
+ggplot(datos_mun, aes(pct, reorder(municipio, pct), fill = se_queda)) +
+  geom_col() +
+  geom_vline(xintercept = umbral_pct, linetype = "dashed") +
+  geom_text(aes(label = format(encuestados, big.mark = ".")), hjust = -0.2, size = 3) +
+  scale_x_log10(expand = expansion(mult = c(0.02, 0.2))) +
+  scale_fill_manual(values = c(`TRUE` = paleta[["intenso"]], `FALSE` = paleta[["claro"]]),
+                    labels = c(`TRUE` = "Se queda", `FALSE` = "Se excluye"), name = NULL) +
+  labs(x = "% de los viajes al trabajo hacia Bogotá (escala log)", y = NULL,
+       title = "Aporte de cada municipio de origen",
+       subtitle = "Número junto a la barra: viajes encuestados. Línea: umbral de 0,2%") +
+  theme_minimal()
+```
+
+```{r filtro-municipios}
+mun_principales <- datos_mun$municipio[datos_mun$se_queda]
+mun_principales
+zat_estudio     <- zat$ZAT[!is.na(zat$NOMMun) & zat$NOMMun %in% mun_principales]
+
+antes <- c(viajes = sum(od$viajes), pares = nrow(od), utam = vcount(g_viajes))
+
+trabajo   <- trabajo  |> filter(zat_ori_base %in% zat_estudio, zat_des %in% zat_estudio)
+od        <- od       |> filter(zat_base(zat_ori) %in% zat_estudio, zat_des %in% zat_estudio)
+nodos_zat <- nodos_zat |> filter(ZAT %in% c(od$zat_ori, od$zat_des))
+
+g_viajes <- graph_from_data_frame(
+  od |> transmute(from = zat_ori, to = zat_des, weight = viajes, encuestados, km),
+  directed = TRUE, vertices = nodos_zat)
+
+# Medidas por nodo recalculadas en la red filtrada (el estrato es atributo de la UTAM)
+if (exists("hits_scores", envir = asNamespace("igraph"))) {
+  hits_a <- hits_scores(g_viajes, weights = E(g_viajes)$weight)
+} else {
+  hits_a <- list(hub       = hub_score(g_viajes, weights = E(g_viajes)$weight)$vector,
+                 authority = authority_score(g_viajes, weights = E(g_viajes)$weight)$vector)
+}
+
+grados <- data.frame(
+  ZAT            = V(g_viajes)$name,
+  municipio      = V(g_viajes)$municipio,
+  bogota         = V(g_viajes)$bogota,
+  grado_entrada  = degree(g_viajes, mode = "in"),
+  grado_salida   = degree(g_viajes, mode = "out"),
+  viajes_entrada = strength(g_viajes, mode = "in"),
+  viajes_salida  = strength(g_viajes, mode = "out"),
+  pagerank       = page_rank(g_viajes, weights = E(g_viajes)$weight)$vector,
+  autoridad      = hits_a$authority,
+  concentrador   = hits_a$hub) |>
+  left_join(grados |> dplyr::select(ZAT, estrato, nivel), by = "ZAT")
+
+V(g_viajes)$nivel <- as.character(grados$nivel)
+V(g_viajes)$nivel[is.na(V(g_viajes)$nivel)] <- "Sin dato"
+
+# Extensión de los mapas siguientes: las UTAM del área de estudio
+lim_region <- st_bbox(zat |> filter(ZAT %in% zat_base(V(g_viajes)$name)))
+
+despues <- c(viajes = sum(od$viajes), pares = nrow(od), utam = vcount(g_viajes))
+rbind(antes = round(antes), despues = round(despues),
+      pct_que_queda = round(100 * despues / antes, 1))
+
+grados |> count(municipio)
+medidas_red(g_viajes)
+```
+
+## Medidas de la red en el área de estudio
+
+Las medidas de las secciones anteriores (grados, centralidades, asortatividad y mezcla)
+se calcularon con todas las UTAM. Aquí se recalculan sobre el **área de estudio** (Bogotá
+y los municipios principales), que es la red que se usa en el informe.
+
+```{r medidas-area}
+nombres_utam <- st_read(ruta_utam, quiet = TRUE) |>
+  st_drop_geometry() |>
+  transmute(ZAT = as.character(UTAM),
+            nombre = tools::toTitleCase(tolower(UTAMNombre)),
+            localidad = ifelse(MUNNombre == "BOGOTA",
+                               tools::toTitleCase(tolower(LOCNombre)),
+                               tools::toTitleCase(tolower(MUNNombre))))
+
+s_in_ord <- sort(strength(g_viajes, mode = "in"), decreasing = TRUE)
+n10 <- ceiling(0.1 * vcount(g_viajes))
+medidas_area <- data.frame(
+  medida = c("Nodos", "Aristas", "Viajes (expandidos)", "Densidad", "Grado medio",
+             "Fuerza media (viajes)", "Reciprocidad", "Transitividad global",
+             "Camino medio (pasos)", "Diámetro (pasos)",
+             "Grado de entrada (mín. - máx.)", "Grado de salida (mín. - máx.)",
+             paste0("% de viajes que llegan al 10% de UTAM (", n10, " UTAM)"),
+             "UTAM que solo envían (grado de entrada 0)"),
+  valor = I(list(vcount(g_viajes), ecount(g_viajes), round(sum(E(g_viajes)$weight)),
+            round(edge_density(g_viajes), 3), round(mean(degree(g_viajes, mode = "out")), 1),
+            round(mean(strength(g_viajes, mode = "out"))),
+            round(reciprocity(g_viajes), 3), round(transitivity(g_viajes, "global"), 3),
+            round(mean_distance(g_viajes, weights = NA), 2),
+            diameter(g_viajes, weights = NA),
+            paste(range(degree(g_viajes, mode = "in")), collapse = " - "),
+            paste(range(degree(g_viajes, mode = "out")), collapse = " - "),
+            round(100 * sum(s_in_ord[1:n10]) / sum(s_in_ord), 1),
+            sum(degree(g_viajes, mode = "in") == 0))))
+# Los rangos ya son texto; el resto se formatea con punto de miles y coma decimal
+medidas_area$valor <- sapply(medidas_area$valor, function(v)
+  if (is.character(v)) v else format(v, big.mark = ".", decimal.mark = ",",
+                                     drop0trailing = TRUE, scientific = FALSE))
+knitr::kable(medidas_area, col.names = c("Medida", "Valor"), align = "lr")
+
+total_viajes <- sum(E(g_viajes)$weight)
+tabla_top <- function(sentido = c("in", "out"), n = 10) {
+  sentido <- match.arg(sentido)
+  v_grado  <- if (sentido == "in") "grado_entrada" else "grado_salida"
+  v_viajes <- if (sentido == "in") "viajes_entrada" else "viajes_salida"
+  grados |>
+    left_join(nombres_utam, by = "ZAT") |>
+    arrange(desc(.data[[v_viajes]])) |>
+    head(n) |>
+    transmute(UTAM = ZAT, Nombre = nombre, `Localidad / municipio` = localidad,
+              Nivel = nivel, Grado = .data[[v_grado]],
+              Viajes = round(.data[[v_viajes]]),
+              `% del total` = round(100 * .data[[v_viajes]] / total_viajes, 1))
+}
+top_entrada <- tabla_top("in")
+top_salida  <- tabla_top("out")
+knitr::kable(top_entrada, caption = "UTAM que más trabajadores reciben (fuerza de entrada)",
+             format.args = list(big.mark = ".", decimal.mark = ","))
+knitr::kable(top_salida, caption = "UTAM que más trabajadores envían (fuerza de salida)",
+             format.args = list(big.mark = ".", decimal.mark = ","))
+```
+
+Grado y fuerza por nivel de la UTAM, asortatividad y matriz de mezcla, en el área de
+estudio:
+
+```{r medidas-area-nivel}
+grados |>
+  group_by(Nivel = nivel) |>
+  summarise(UTAM = n(),
+            `Grado sal.` = round(mean(grado_salida), 1),
+            `Grado ent.` = round(mean(grado_entrada), 1),
+            `Viajes que salen` = round(mean(viajes_salida)),
+            `Viajes que llegan` = round(mean(viajes_entrada))) |>
+  knitr::kable(format.args = list(big.mark = ".", decimal.mark = ","))
+
+niv_area <- setNames(as.character(grados$nivel), grados$ZAT)
+data.frame(
+  asortatividad = c("Grado de salida -> grado de entrada",
+                    "Grado de entrada -> grado de entrada",
+                    "Estrato de la UTAM"),
+  valor = round(c(
+    assortativity(g_viajes, values = degree(g_viajes, mode = "out"),
+                  values.in = degree(g_viajes, mode = "in"), directed = TRUE),
+    assortativity(g_viajes, values = degree(g_viajes, mode = "in"), directed = TRUE),
+    assortativity_nominal(g_viajes, types = as.integer(factor(niv_area[V(g_viajes)$name])),
+                          directed = TRUE)), 3)) |>
+  knitr::kable()
+
+od |>
+  mutate(Origen = factor(niv_area[zat_ori], levels = levels(grados$nivel)),
+         destino = factor(niv_area[zat_des], levels = levels(grados$nivel))) |>
+  group_by(Origen, destino) |>
+  summarise(viajes = sum(viajes), .groups = "drop") |>
+  group_by(Origen) |>
+  mutate(pct = round(100 * viajes / sum(viajes), 1)) |>
+  dplyr::select(-viajes) |>
+  tidyr::pivot_wider(names_from = destino, values_from = pct) |>
+  knitr::kable(caption = "% de los viajes de cada estrato de origen (filas) según el estrato de destino",
+               format.args = list(decimal.mark = ","))
+```
+
+**Cómo leerlo.** El grado de entrada va de 0 a 119 y el de salida, de 8 a 80: hay UTAM
+que reciben trabajadores de casi toda la ciudad, pero ninguna envía trabajadores a casi
+toda la ciudad. El empleo se concentra en pocas UTAM y los lugares de residencia están
+repartidos. Las UTAM que más reciben están en el centro y el centro-norte; las que más
+envían son grandes zonas residenciales de nivel bajo en la periferia.
+
+## Centralidad de los vértices (área de estudio)
+
+Como en la clase (Sosa, *Caracterización de vértices*): no hay una sola noción de
+centralidad, y cada medida responde a una pregunta distinta. En una red de viajes al
+trabajo:
+
+| Medida | Pregunta | En esta red |
+|:--|:--|:--|
+| Grado de entrada / salida | ¿De cuántas UTAM recibe? ¿A cuántas envía? | Alcance del mercado laboral / dispersión de los residentes |
+| Fuerza de entrada / salida | ¿Cuántos viajes recibe / envía? | Tamaño del centro de empleo / de la zona residencial |
+| Armónica (entrada) | ¿Qué tan fácil es llegar a ella desde el resto? | Accesibilidad como destino (funciona aunque la red no sea fuertemente conexa) |
+| Intermediación | ¿Con qué frecuencia está en los caminos más cortos entre otras? | UTAM mixtas: reciben de unas y envían a otras |
+| Propia (eigenvector) | ¿Está conectada con UTAM centrales? | Pertenencia al núcleo de grandes flujos (sin dirección) |
+| Coreness | ¿Qué tan dentro del núcleo denso está? | Núcleo frente a periferia |
+| PageRank | ¿Recibe viajes de UTAM importantes? | Centros de empleo, ponderando de dónde vienen los trabajadores |
+| HITS: hub / autoridad | ¿Envía a buenos destinos? / ¿Recibe de buenos orígenes? | Zonas residenciales / centros de empleo |
+
+Decisiones:
+
+- En **armónica** e **intermediación** los pesos se leen como distancias, así que se
+  calculan sin pesos (`weights = NA`, en pasos), como en la clase. La red no es
+  fuertemente conexa (los municipios solo envían), por eso se usa la armónica en lugar de
+  la cercanía.
+- En **PageRank** y **HITS** el peso es el número de viajes (más viajes = conexión más
+  fuerte), con amortiguamiento $\delta = 0{,}85$.
+- La **propia** se calcula en la red sin dirección (sumando los viajes en ambos
+  sentidos): en un digrafo con nodos que solo envían, la versión dirigida no está bien
+  definida.
+
+```{r centralidades-area}
+g <- g_viajes
+w <- E(g)$weight
+hits_area <- hits_scores(g, scale = TRUE, weights = w)
+cent <- data.frame(
+  ZAT      = V(g)$name,
+  g_in     = degree(g, mode = "in"),
+  g_out    = degree(g, mode = "out"),
+  s_in     = strength(g, mode = "in"),
+  s_out    = strength(g, mode = "out"),
+  arm_in   = harmonic_centrality(g, mode = "in",  normalized = TRUE, weights = NA),
+  arm_out  = harmonic_centrality(g, mode = "out", normalized = TRUE, weights = NA),
+  inter    = betweenness(g, directed = TRUE, normalized = TRUE, weights = NA),
+  propia   = eigen_centrality(as_undirected(g, mode = "collapse",
+                                            edge.attr.comb = list(weight = "sum")))$vector,
+  core     = coreness(g, mode = "all"),
+  pagerank = page_rank(g, directed = TRUE, damping = 0.85, weights = w)$vector,
+  hub      = hits_area$hub,
+  autoridad = hits_area$authority) |>
+  left_join(nombres_utam, by = "ZAT") |>
+  left_join(grados |> dplyr::select(ZAT, nivel), by = "ZAT")
+
+etiquetas_cent <- c(g_in = "Grado ent.", g_out = "Grado sal.", s_in = "Fuerza ent.",
+                    s_out = "Fuerza sal.", arm_in = "Armónica ent.", arm_out = "Armónica sal.",
+                    inter = "Intermediación", propia = "Propia", core = "Coreness",
+                    pagerank = "PageRank", hub = "Hub", autoridad = "Autoridad")
+
+# Primeros 10 de cada ranking (como la tabla de comparación de la clase)
+top_cent <- function(v, n = 10) cent$nombre[order(cent[[v]], decreasing = TRUE)[1:n]]
+ranking_cent <- data.frame(Posición = 1:10,
+                           `Fuerza ent.` = top_cent("s_in"), PageRank = top_cent("pagerank"),
+                           Autoridad = top_cent("autoridad"), Hub = top_cent("hub"),
+                           `Fuerza sal.` = top_cent("s_out"), Intermediación = top_cent("inter"),
+                           check.names = FALSE)
+knitr::kable(ranking_cent, caption = "Las 10 UTAM más centrales según cada medida")
+
+# Correlación de Spearman (de rangos) entre medidas
+cor_cent <- round(cor(cent[, names(etiquetas_cent)], method = "spearman"), 2)
+dimnames(cor_cent) <- list(etiquetas_cent, etiquetas_cent)
+knitr::kable(cor_cent, caption = "Correlación de Spearman entre medidas de centralidad",
+             format.args = list(decimal.mark = ","))
+
+# Promedio por estrato de la UTAM
+cent |>
+  group_by(Nivel = nivel) |>
+  summarise(UTAM = n(),
+            PageRank = round(mean(pagerank), 4), Autoridad = round(mean(autoridad), 3),
+            Hub = round(mean(hub), 3), Intermediación = round(mean(inter), 4),
+            `Armónica ent.` = round(mean(arm_in), 2), Coreness = round(mean(core), 1)) |>
+  knitr::kable(caption = "Centralidad media por estrato de la UTAM",
+               format.args = list(decimal.mark = ","))
+
+table(Coreness = cent$core)
+```
+
+```{r centralidades-area-tops}
+# Detalle de los primeros 10 en PageRank, HITS e intermediación
+detalle_cent <- function(v, n = 10) cent |>
+  arrange(desc(.data[[v]])) |> head(n) |>
+  transmute(UTAM = ZAT, Nombre = nombre, `Localidad / municipio` = localidad, Nivel = nivel,
+            `Grado ent.` = g_in, `Grado sal.` = g_out,
+            `Viajes llegan` = round(s_in), `Viajes salen` = round(s_out),
+            !!etiquetas_cent[[v]] := signif(.data[[v]], 3))
+for (v in c("pagerank", "autoridad", "hub", "inter"))
+  print(knitr::kable(detalle_cent(v), caption = paste("Primeras 10 UTAM según", etiquetas_cent[[v]]),
+                     format.args = list(big.mark = ".", decimal.mark = ",")))
+```
+
+```{r centralidades-area-mapas, fig.width=14, fig.height=15}
+# Mismo mapa para todas las medidas (como el panel de la clase): tamaño proporcional a
+# la medida; las 10 UTAM con valores más altos van en color intenso
+mapa_cent <- function(v) {
+  x <- cent[[v]]
+  d <- data.frame(ZAT = cent$ZAT, X = coord[cent$ZAT, "X"], Y = coord[cent$ZAT, "Y"],
+                  tam = sqrt(x / max(x)),
+                  top = ifelse(rank(-x, ties.method = "first") <= 10, "Top 10", "Resto")) |>
+    filter(tam > 0) |> arrange(top, tam)
+  ggplot() +
+    capa_fondo() +
+    geom_point(data = d, aes(X, Y, size = tam, fill = top),
+               shape = 21, colour = "grey25", stroke = 0.15, alpha = 0.9) +
+    capa_nombres(2) +
+    scale_size_area(max_size = 7, guide = "none") +
+    scale_fill_manual(values = c(Resto = paleta[["claro"]], `Top 10` = paleta[["intenso"]]),
+                      name = NULL) +
+    encuadre() +
+    labs(title = etiquetas_cent[[v]], x = NULL, y = NULL) +
+    theme_void() +
+    theme(plot.title = element_text(size = 15, face = "bold", hjust = 0.5),
+          legend.position = "bottom", legend.text = element_text(size = 11))
+}
+panel_cent <- gridExtra::arrangeGrob(
+  grobs = lapply(c("s_in", "pagerank", "autoridad", "s_out", "hub", "inter"), mapa_cent),
+  ncol = 3)
+grid::grid.draw(panel_cent)
+dir.create("figuras_latex", showWarnings = FALSE)
+ggsave(file.path("figuras_latex", "centralidades_mapas.png"), panel_cent,
+       width = 10.5, height = 12, dpi = 300, bg = "white")
+# Un mapa por medida para el informe
+for (v in c("pagerank", "autoridad", "hub", "inter"))
+  ggsave(file.path("figuras_latex", paste0("centralidad_", v, ".png")), mapa_cent(v) + labs(title = NULL),
+         width = 7, height = 8.5, dpi = 300, bg = "white")
+```
+
+**Cómo leerlo.**
+
+- **Las medidas de "recibir" cuentan la misma historia.** Grado de entrada, fuerza de
+  entrada, armónica de entrada, PageRank y autoridad tienen correlaciones de rangos de
+  0,92 a 1. Los primeros lugares son los centros de empleo del centro y el centro-norte
+  (Chicó Lago, Chapinero, La Sabana, Las Nieves). La armónica de entrada es casi igual al
+  grado de entrada porque la red es muy compacta (diámetro 3).
+- **PageRank** mueve algunas posiciones: Teusaquillo, La Candelaria y El Refugio suben y
+  Restrepo y Bosa Central bajan. Bosa Central recibe muchos viajes, pero casi la mitad
+  viene de solo 5 UTAM, sobre todo de su vecina Bosa Occidental (zonas residenciales con
+  PageRank bajo). Teusaquillo recibe trabajadores repartidos por toda la ciudad, incluidas
+  UTAM que también son destinos. PageRank premia a quien recibe de UTAM importantes.
+- **HITS separa los dos papeles de la red**: las autoridades son los centros de empleo y
+  los hubs, las grandes zonas residenciales de nivel bajo que envían trabajadores a esos
+  centros (El Rincón, Tibabuyes, Ismael Perdomo, Bosa Central, Castilla, El Lucero). La
+  autoridad media del nivel alto es más de tres veces la del nivel bajo, y el hub medio,
+  al revés. La correlación entre hub y autoridad es casi nula (0,21): las UTAM que envían
+  y las que reciben son distintas.
+- **Intermediación**: las UTAM más altas (Zona Industrial, La Sabana, Puente Aranda,
+  Ciudad Salitre, Zona Franca) son **mixtas**: reciben trabajadores de muchas UTAM y
+  también envían a muchas. Un viaje al trabajo es un solo salto, así que no es un "puente"
+  por el que pasen personas; indica UTAM con los dos papeles a la vez.
+- **Coreness**: 95 de las 123 UTAM están en el mismo núcleo (64-core). El núcleo denso
+  es casi toda la red; la periferia son UTAM pequeñas o de los bordes.
+
+## Mapas del área de estudio
+
+Viajes que salen en el área de estudio (Bogotá y los municipios principales). Los
+municipios, que solo envían trabajadores, tienen su límite y su nombre:
+
+```{r mapa-salida-region, fig.width=9, fig.height=10}
+puntos <- st_as_sf(data.frame(grados, X = coord[grados$ZAT, "X"], Y = coord[grados$ZAT, "Y"]),
+                   coords = c("X", "Y"), crs = 3116)
+
+mapa_nodos("viajes_salida", "Viajes que salen: Bogotá y municipios principales",
+           "Viajes")
+```
+
+### Mapas de viajes que salen por UTAM
+
+Color = viajes al trabajo que salen de cada UTAM; el
+segundo mapa los divide por el área de la UTAM (viajes por km²). Solo Bogotá y los
+municipios principales.
+
+```{r mapas-coropletas, fig.width=14, fig.height=8}
+zat_mapa <- zat |>
+  filter(ZAT %in% zat_estudio) |>
+  left_join(grados |> group_by(ZAT = zat_base(ZAT)) |>          # suma los nodos B y A
+              summarise(viajes_salida = sum(viajes_salida)), by = "ZAT") |>
+  mutate(densidad = viajes_salida / as.numeric(st_area(geometry)) * 1e6)
+
+coropleta <- function(var, titulo, leyenda) {
+  ggplot() +
+    geom_sf(data = zat_mapa, fill = "grey92", colour = "white", linewidth = 0.05) +
+    geom_sf(data = zat_mapa |> filter(.data[[var]] > 0),
+            aes(fill = .data[[var]]), colour = "white", linewidth = 0.05) +
+    capa_limites() +
+    capa_nombres(2.2) +
+    scale_fill_gradientn(colours = paleta, trans = "log10",
+                         labels = scales::label_number(big.mark = ".")) +
+    encuadre() +
+    labs(title = titulo, subtitle = "Líneas: localidades y municipios (punteado). Gris: sin viajes",
+         fill = leyenda) +
+    theme_void() + theme(legend.position = "bottom", legend.key.width = unit(1.5, "cm"))
+}
+
+gridExtra::grid.arrange(
+  coropleta("viajes_salida", "Viajes al trabajo que salen de cada UTAM", "Viajes"),
+  coropleta("densidad", "Densidad: viajes que salen por km²", "Viajes / km²"),
+  ncol = 2)
+```
+
+
+## La red sobre el mapa (como en Lotero et al., 2016)
+
+Como la figura 1 de Lotero et al. (2016): se dibujan **todas** las aristas; el grosor y
+la opacidad son los viajes. Se hacen dos figuras: una con el **grado de entrada** (de
+cuántas UTAM llegan trabajadores) y otra con el **grado de salida** (a cuántas UTAM van a
+trabajar sus residentes). El tamaño del nodo es ese grado y el color, el rango de viajes
+que llegan o salen (quintiles). Los nodos están en su ubicación real, sobre las UTAM y
+las localidades.
+
+```{r red-articulo-fun}
+aristas_graf <- od |>
+  mutate(x0 = coord[zat_ori, "X"], y0 = coord[zat_ori, "Y"],
+         x1 = coord[zat_des, "X"], y1 = coord[zat_des, "Y"]) |>
+  arrange(viajes)
+
+red_grado <- function(modo = c("in", "out")) {
+  modo <- match.arg(modo)
+  sentido <- if (modo == "in") "entrada" else "salida"
+  nodos_graf <- data.frame(ZAT = V(g_viajes)$name,
+                           x = coord[V(g_viajes)$name, "X"], y = coord[V(g_viajes)$name, "Y"],
+                           grado  = degree(g_viajes, mode = modo),
+                           viajes = strength(g_viajes, mode = modo)) |>
+    filter(grado > 0) |>
+    arrange(grado)                      # los nodos grandes quedan encima
+  nodos_graf$rango <- rangos(nodos_graf$viajes)
+
+  ggplot() +
+    capa_fondo() +
+    geom_segment(data = aristas_graf,
+                 aes(x = x0, y = y0, xend = x1, yend = y1, linewidth = viajes, alpha = viajes),
+                 colour = "grey35") +
+    geom_point(data = nodos_graf, aes(x, y, size = grado, fill = rango),
+               shape = 21, colour = "grey20", stroke = 0.15, alpha = 0.85) +
+    capa_nombres() +
+    scale_linewidth(range = c(0.02, 1), name = "Viajes (arista)") +
+    scale_alpha(range = c(0.02, 0.5), guide = "none") +
+    scale_size_area(max_size = 9, name = paste("Grado de", sentido),
+                    guide = guide_legend(override.aes = list(fill = "grey60"))) +
+    scale_fill_paleta(name = paste("Viajes que", if (modo == "in") "llegan" else "salen"),
+                      guide = guide_legend(override.aes = list(size = 4))) +
+    encuadre() +
+    labs(title = paste("Red de viajes al trabajo entre UTAM: grado de", sentido),
+         subtitle = paste0("Tamaño del nodo: grado de ", sentido,
+                           ". Color: viajes que ", if (modo == "in") "llegan" else "salen",
+                           ". Grosor de la arista: viajes"),
+         x = NULL, y = NULL) +
+    theme_void()
+}
+```
+
+```{r red-articulo-entrada, fig.width=9, fig.height=10}
+red_grado("in")
+```
+
+```{r red-articulo-salida, fig.width=9, fig.height=10}
+red_grado("out")
+```
+
+## La red sin geografía
+
+La red de conexiones fuertes (el 5% de los pares con más viajes) con los nodos ubicados
+por un algoritmo de fuerzas (Fruchterman-Reingold): los nodos muy conectados quedan
+cerca, sin importar dónde están en la ciudad. Tamaño del nodo: viajes que llegan. Color:
+Bogotá o municipio.
+
+```{r red-fuerzas, fig.width=8, fig.height=8}
+g_fuertes <- subgraph_from_edges(
+  g_viajes, E(g_viajes)[weight >= quantile(E(g_viajes)$weight, 0.95)], delete.vertices = TRUE)
+
+set.seed(2026)
+s_in <- strength(g_fuertes, mode = "in")
+plot(g_fuertes,
+     layout = layout_with_fr(g_fuertes, weights = log1p(E(g_fuertes)$weight)),
+     vertex.size = 1.5 + 8 * sqrt(s_in / max(s_in)),
+     vertex.color = ifelse(V(g_fuertes)$bogota, paleta[["intenso"]], paleta[["medio_claro"]]),
+     vertex.frame.color = "white",
+     vertex.label = NA,
+     edge.width = 0.2 + 2 * E(g_fuertes)$weight / max(E(g_fuertes)$weight),
+     edge.arrow.size = 0.1,
+     edge.color = adjustcolor("grey40", 0.3),
+     main = "Red de viajes al trabajo (disposición por fuerzas)")
+legend("bottomleft", legend = c("Bogotá", "Municipio"), pt.bg = paleta[c("intenso", "medio_claro")],
+       pch = 21, col = "white", pt.cex = 1.8, bty = "n")
+```
+
+## Redes por estrato del hogar (como en Lotero et al., 2016)
+
+Cada figura es la red con los viajes de los hogares de un nivel: bajo (estratos 1-2),
+medio (3-4), alto (5-6) y municipios. Aquí el nivel es el **estrato del hogar que hace el
+viaje**. El grado se calcula dentro de la red de cada nivel. Como en la red completa, se
+hace una figura por nivel con el **grado de entrada** y otra con el **grado de salida**
+como tamaño del nodo, y el color es el rango de viajes que llegan o salen. Los rangos de
+color son los mismos en los cuatro niveles, para poder compararlos. Las medidas de cada
+red están en la sección "Comparación de las redes por estrato y por modo". En Lotero et al. (2016), el estrato bajo
+cubría casi toda la ciudad con conexiones poco redundantes y el alto se concentraba en
+pocas zonas.
+
+```{r redes-estrato}
+trabajo <- trabajo |>
+  mutate(grupo = case_when(
+    nom_mun_ori != "Bogotá"           ~ "Municipio",
+    estra_hg %in% c("1", "2")         ~ "Bajo (1-2)",
+    estra_hg %in% c("3", "4")         ~ "Medio (3-4)",
+    estra_hg %in% c("5", "6")         ~ "Alto (5-6)",
+    TRUE                              ~ NA_character_))
+
+grupos_graf <- c("Bajo (1-2)", "Medio (3-4)", "Alto (5-6)", "Municipio")
+
+# Subred de cada categoría de `var` (una columna de `trabajo`): aristas y nodos
+subredes <- function(var, niveles, rotulo) {
+  aristas <- trabajo |>
+    filter(.data[[var]] %in% niveles, zat_base(zat_ori) != zat_des,
+           zat_base(zat_ori) %in% zat$ZAT, zat_des %in% zat$ZAT) |>
+    group_by(grupo = factor(.data[[var]], levels = niveles), zat_ori, zat_des) |>
+    summarise(viajes = sum(fexp_vj, na.rm = TRUE), encuestados = n(), .groups = "drop") |>
+    mutate(x0 = coord[zat_ori, "X"], y0 = coord[zat_ori, "Y"],
+           x1 = coord[zat_des, "X"], y1 = coord[zat_des, "Y"],
+           km = sqrt((x1 - x0)^2 + (y1 - y0)^2) / 1000) |>
+    arrange(viajes)
+
+  # Grado y viajes de cada UTAM dentro de la red de cada categoría
+  nodos <- bind_rows(
+    aristas |> group_by(grupo, ZAT = zat_des) |>
+      summarise(grado = n(), viajes = sum(viajes), .groups = "drop") |> mutate(sentido = "in"),
+    aristas |> group_by(grupo, ZAT = zat_ori) |>
+      summarise(grado = n(), viajes = sum(viajes), .groups = "drop") |> mutate(sentido = "out")) |>
+    mutate(x = coord[ZAT, "X"], y = coord[ZAT, "Y"])
+
+  # Rangos de color comunes a todas las categorías (por sentido), para poder comparar
+  nodos <- nodos |> group_by(sentido) |> mutate(rango = as.character(rangos(viajes))) |> ungroup()
+  niveles_rango <- lapply(split(nodos, nodos$sentido), function(d)
+    levels(rangos(d$viajes)))
+
+  list(aristas = aristas, nodos = nodos, niveles_rango = niveles_rango,
+       niveles = niveles, rotulo = rotulo)
+}
+
+# Mapa de la subred de una categoría: tamaño = grado, color = rango de viajes
+red_grado_sub <- function(sub, gr, sentido = c("in", "out")) {
+  sentido <- match.arg(sentido)
+  nombre  <- if (sentido == "in") "entrada" else "salida"
+  verbo   <- if (sentido == "in") "llegan" else "salen"
+  niveles_rango <- sub$niveles_rango[[sentido]]
+  nodos <- sub$nodos |>
+    filter(sentido == !!sentido, grupo == gr) |>
+    mutate(rango = factor(rango, levels = niveles_rango)) |>
+    arrange(grado)
+  aristas <- sub$aristas |> filter(grupo == gr)
+
+  ggplot() +
+    capa_fondo() +
+    geom_segment(data = aristas,
+                 aes(x = x0, y = y0, xend = x1, yend = y1, linewidth = viajes, alpha = viajes),
+                 colour = "grey35") +
+    geom_point(data = nodos, aes(x, y, size = grado, fill = rango),
+               shape = 21, colour = "grey20", stroke = 0.15, alpha = 0.85) +
+    capa_nombres() +
+    scale_linewidth(range = c(0.02, 1), name = "Viajes (arista)") +
+    scale_alpha(range = c(0.02, 0.5), guide = "none") +
+    scale_size_area(max_size = 9, name = paste("Grado de", nombre),
+                    guide = guide_legend(override.aes = list(fill = "grey60"))) +
+    scale_fill_paleta(drop = FALSE, name = paste("Viajes que", verbo),
+                      guide = guide_legend(override.aes = list(size = 4))) +
+    encuadre() +
+    labs(title = paste0("Red de viajes al trabajo, ", sub$rotulo(gr), ": grado de ", nombre),
+         subtitle = paste0("Tamaño del nodo: grado de ", nombre, ". Color: viajes que ", verbo,
+                           " (rangos comunes a todas las redes del grupo).\n",
+                           "Grosor de la arista: viajes"),
+         x = NULL, y = NULL) +
+    theme_void()
+}
+
+sub_estrato <- subredes("grupo", grupos_graf,
+                        function(g) paste("hogares de estrato", tolower(g)))
+```
+
+### Grado de entrada por estrato
+
+```{r redes-estrato-entrada-bajo, fig.width=9, fig.height=10}
+red_grado_sub(sub_estrato, "Bajo (1-2)", "in")
+```
+
+```{r redes-estrato-entrada-medio, fig.width=9, fig.height=10}
+red_grado_sub(sub_estrato, "Medio (3-4)", "in")
+```
+
+```{r redes-estrato-entrada-alto, fig.width=9, fig.height=10}
+red_grado_sub(sub_estrato, "Alto (5-6)", "in")
+```
+
+```{r redes-estrato-entrada-municipio, fig.width=9, fig.height=10}
+red_grado_sub(sub_estrato, "Municipio", "in")
+```
+
+### Grado de salida por estrato
+
+```{r redes-estrato-salida-bajo, fig.width=9, fig.height=10}
+red_grado_sub(sub_estrato, "Bajo (1-2)", "out")
+```
+
+```{r redes-estrato-salida-medio, fig.width=9, fig.height=10}
+red_grado_sub(sub_estrato, "Medio (3-4)", "out")
+```
+
+```{r redes-estrato-salida-alto, fig.width=9, fig.height=10}
+red_grado_sub(sub_estrato, "Alto (5-6)", "out")
+```
+
+```{r redes-estrato-salida-municipio, fig.width=9, fig.height=10}
+red_grado_sub(sub_estrato, "Municipio", "out")
+```
+
+### Mezcla de estratos en cada UTAM
+
+El nivel de una UTAM es el estrato **predominante** de sus hogares, pero una UTAM puede
+mezclar hogares muy distintos. Para cada UTAM de Bogotá se miran los estratos de los hogares
+encuestados que viajan desde ella y se calcula el **salto**: estrato más alto menos
+estrato más bajo.
+
+- **Salto 0:** todos los hogares del mismo estrato.
+- **Salto 1 o 2** (por ejemplo, 1 y 2, o 2 a 4): estratos vecinos, lo normal en una zona.
+- **Salto de 3 o más** (por ejemplo, 1 y 4, 5 o 6): zonas que vale la pena revisar.
+  Se separan en dos casos:
+  - **Mixta:** al menos 2 hogares en cada extremo (estratos a no más de 1 del mínimo y
+    del máximo). La zona tiene de verdad dos poblaciones distintas.
+  - **Hogar aislado:** uno de los extremos es un solo hogar. Puede ser un caso puntual o
+    un error de registro, y pesa poco.
+
+```{r saltos-estrato}
+hogares_zat <- trabajo |>
+  filter(nom_mun_ori == "Bogotá", estra_hg %in% as.character(1:6)) |>
+  mutate(estrato = as.integer(estra_hg))
+
+saltos_zat <- hogares_zat |>
+  group_by(ZAT = zat_ori_base) |>
+  mutate(e_min = min(estrato), e_max = max(estrato)) |>
+  summarise(hogares   = n_distinct(cod_hg),
+            viajes    = sum(fexp_vj),
+            estratos  = paste(sort(unique(estrato)), collapse = ", "),
+            salto     = first(e_max) - first(e_min),
+            hog_bajo  = n_distinct(cod_hg[estrato - e_min <= 1]),   # extremo bajo
+            hog_alto  = n_distinct(cod_hg[e_max - estrato <= 1]),   # extremo alto
+            p_minoria = min(sum(fexp_vj[estrato - e_min <= 1]),
+                            sum(fexp_vj[e_max - estrato <= 1])) / sum(fexp_vj),
+            .groups = "drop") |>
+  mutate(caso = case_when(
+    salto == 0                          ~ "Un solo estrato",
+    salto <= 2                          ~ "Estratos vecinos (salto 1-2)",
+    hog_bajo >= 2 & hog_alto >= 2       ~ "Salto ≥ 3: mixta",
+    TRUE                                ~ "Salto ≥ 3: hogar aislado"),
+    caso = factor(caso, levels = c("Un solo estrato", "Estratos vecinos (salto 1-2)",
+                                   "Salto ≥ 3: hogar aislado", "Salto ≥ 3: mixta")))
+
+# Cuántas UTAM y qué parte de los viajes hay en cada salto y en cada caso
+saltos_zat |>
+  group_by(salto) |>
+  summarise(utam = n(), pct_utam = round(100 * n() / nrow(saltos_zat), 1),
+            pct_viajes = round(100 * sum(viajes) / sum(saltos_zat$viajes), 1),
+            hogares_mediana = median(hogares), .groups = "drop")
+
+saltos_zat |>
+  group_by(caso) |>
+  summarise(utam = n(), pct_utam = round(100 * n() / nrow(saltos_zat), 1),
+            pct_viajes = round(100 * sum(viajes) / sum(saltos_zat$viajes), 1),
+            .groups = "drop")
+
+# Las UTAM mixtas, de mayor a menor número de viajes
+saltos_zat |>
+  filter(caso == "Salto ≥ 3: mixta") |>
+  arrange(desc(viajes)) |>
+  transmute(ZAT, estratos, salto, hogares, hog_bajo, hog_alto,
+            viajes = round(viajes), pct_minoria = round(100 * p_minoria))
+```
+
+```{r saltos-mapa, fig.width=9, fig.height=10}
+zat |>
+  filter(NOMMun == "Bogotá") |>
+  left_join(saltos_zat |> dplyr::select(ZAT, caso), by = "ZAT") |>
+  ggplot() +
+  geom_sf(data = utam, fill = "grey95", colour = "grey80", linewidth = 0.15) +
+  geom_sf(aes(fill = caso), colour = "white", linewidth = 0.05) +
+  capa_limites() +
+  capa_nombres() +
+  scale_fill_manual(values = c("Un solo estrato"              = paleta[["claro"]],
+                               "Estratos vecinos (salto 1-2)" = paleta[["medio_claro"]],
+                               "Salto ≥ 3: hogar aislado"     = paleta[["medio"]],
+                               "Salto ≥ 3: mixta"             = paleta[["intenso"]]),
+                    na.value = "grey90", na.translate = FALSE, name = NULL, drop = FALSE) +
+  encuadre() +
+  labs(title = "Mezcla de estratos en cada UTAM de Bogotá",
+       subtitle = "Según los hogares encuestados que viajan al trabajo. Gris: sin hogares encuestados") +
+  theme_void()
+```
+
+**Cómo leerlo.** La mezcla es grande: solo la mitad de las UTAM
+tienen un solo estrato o estratos vecinos, y **más de un tercio (35%) son mixtas**, con un
+27% de los viajes. Es lo esperable: una UTAM junta barrios distintos. Por eso el nivel de
+la UTAM (el estrato predominante) es una descripción gruesa, y las medidas que lo usan
+(asortatividad y mezcla por nivel) se deben leer con cuidado. Las redes por estrato, los
+modelos por viaje y el de dos niveles usan el estrato del **hogar**, que no tiene este
+problema.
+
+## Redes por modo de transporte
+
+Igual que por nivel, pero separando los viajes según el **modo principal**: transporte
+público, auto, moto, bicicleta y a pie (que junta los viajes a pie de más y de menos de
+15 minutos). Se dejan por fuera los modos con muy pocos viajes (taxi, transporte
+especial, informal, escolar y otros, unos 5% de los viajes). Los rangos de color son los
+mismos en los cinco modos.
+
+```{r redes-modo}
+modos_graf <- c("Transporte público", "Auto", "Moto", "Bicicleta", "A pie")
+
+trabajo <- trabajo |>
+  mutate(modo_tte = trimws(modo_principal_agrupado, whitespace = "[\\h\\v]"),
+         modo_tte = case_when(
+           modo_tte == "TRANSPORTE PÚBLICO"                   ~ "Transporte público",
+           modo_tte == "AUTO"                                 ~ "Auto",
+           modo_tte == "MOTO"                                 ~ "Moto",
+           modo_tte == "BICICLETA"                            ~ "Bicicleta",
+           modo_tte %in% c("A PIE > 15 MIN", "A PIE <15 MIN") ~ "A pie",
+           TRUE                                               ~ NA_character_))
+
+# Viajes por modo (expandidos, entre UTAM distintas)
+trabajo |>
+  filter(zat_base(zat_ori) != zat_des) |>
+  count(modo = modo_tte, wt = fexp_vj, name = "viajes") |>
+  mutate(pct = round(100 * viajes / sum(viajes), 1), viajes = round(viajes)) |>
+  arrange(desc(viajes))
+
+sub_modo <- subredes("modo_tte", modos_graf, function(g) paste("en", tolower(g)))
+```
+
+### Grado de entrada por modo
+
+```{r redes-modo-entrada-transporte-publico, fig.width=9, fig.height=10}
+red_grado_sub(sub_modo, "Transporte público", "in")
+```
+
+```{r redes-modo-entrada-auto, fig.width=9, fig.height=10}
+red_grado_sub(sub_modo, "Auto", "in")
+```
+
+```{r redes-modo-entrada-moto, fig.width=9, fig.height=10}
+red_grado_sub(sub_modo, "Moto", "in")
+```
+
+```{r redes-modo-entrada-bicicleta, fig.width=9, fig.height=10}
+red_grado_sub(sub_modo, "Bicicleta", "in")
+```
+
+```{r redes-modo-entrada-a-pie, fig.width=9, fig.height=10}
+red_grado_sub(sub_modo, "A pie", "in")
+```
+
+### Grado de salida por modo
+
+```{r redes-modo-salida-transporte-publico, fig.width=9, fig.height=10}
+red_grado_sub(sub_modo, "Transporte público", "out")
+```
+
+```{r redes-modo-salida-auto, fig.width=9, fig.height=10}
+red_grado_sub(sub_modo, "Auto", "out")
+```
+
+```{r redes-modo-salida-moto, fig.width=9, fig.height=10}
+red_grado_sub(sub_modo, "Moto", "out")
+```
+
+```{r redes-modo-salida-bicicleta, fig.width=9, fig.height=10}
+red_grado_sub(sub_modo, "Bicicleta", "out")
+```
+
+```{r redes-modo-salida-a-pie, fig.width=9, fig.height=10}
+red_grado_sub(sub_modo, "A pie", "out")
+```
+
+```{r figuras-latex-red, include=FALSE}
+# Copias en alta resolución para el informe en LaTeX
+dir.create("figuras_latex", showWarnings = FALSE)
+guardar <- function(g, archivo, w = 9, h = 10)
+  ggsave(file.path("figuras_latex", archivo), g, width = w, height = h, dpi = 300, bg = "white")
+guardar(red_grado("in"),  "red_grado_entrada.png")
+guardar(red_grado("out"), "red_grado_salida.png")
+for (gr in grupos_graf) {
+  id <- c("Bajo (1-2)" = "bajo", "Medio (3-4)" = "medio",
+          "Alto (5-6)" = "alto", "Municipio" = "municipio")[[gr]]
+  guardar(red_grado_sub(sub_estrato, gr, "in"),  paste0("red_estrato_", id, "_entrada.png"))
+  guardar(red_grado_sub(sub_estrato, gr, "out"), paste0("red_estrato_", id, "_salida.png"))
+}
+for (m in levels(sub_modo$aristas$grupo)) {
+  id <- gsub("[^a-z]+", "_", tolower(chartr("áéíóú", "aeiou", m)))
+  guardar(red_grado_sub(sub_modo, m, "in"),  paste0("red_modo_", id, "_entrada.png"))
+  guardar(red_grado_sub(sub_modo, m, "out"), paste0("red_modo_", id, "_salida.png"))
+}
+```
+
+# Red 2: red de distancias
+
+## Construcción
+
+Mismos nodos y **mismas aristas** que la red de viajes (los pares origen → destino que
+aparecen en la encuesta), pero el **peso es la distancia en km** entre las dos UTAM.
+La red de viajes dice *cuánta gente* hace cada recorrido; la de distancias, *qué tan largo*
+es.
+
+Como `weight` es una distancia, igraph la trata como costo en las medidas de caminos
+(cercanía, intermediación, camino más corto), que es lo que corresponde.
+
+```{r red-distancias}
+g_dist <- graph_from_data_frame(
+  od |> transmute(from = zat_ori, to = zat_des, weight = km, viajes, encuestados),
+  directed = TRUE, vertices = nodos_zat)
+
+g_dist
+```
+
+## La red sobre el mapa, coloreada por distancia
+
+Las mismas aristas del mapa anterior, pero el **color es la distancia** (km) y el
+grosor, los viajes. No se dibujan los nodos: la distancia promedio de cada UTAM está en
+los mapas de la sección "Distancia promedio por UTAM". Se muestran
+los pares con al menos 3 viajes encuestados para que el mapa se pueda leer.
+
+```{r red-dist-fun}
+cortes_km <- c(0, 3, 6, 9, 12, 15, Inf)
+etiq_km   <- c("0 – 3", "3 – 6", "6 – 9", "9 – 12", "12 – 15", "Más de 15")
+
+red_dist <- function(aristas, titulo, subtitulo) {
+  aristas <- aristas |>
+    mutate(rango_km = cut(km, cortes_km, labels = etiq_km, include.lowest = TRUE)) |>
+    arrange(viajes)   # las aristas con más viajes quedan encima
+  ggplot() +
+    capa_fondo() +
+    geom_segment(data = aristas,
+                 aes(x = x0, y = y0, xend = x1, yend = y1, colour = rango_km,
+                     linewidth = viajes, alpha = viajes),
+                 lineend = "round") +
+    capa_nombres() +
+    scale_colour_paleta(drop = FALSE, name = "km de la arista",
+                        guide = guide_legend(override.aes = list(linewidth = 2, alpha = 1))) +
+    scale_linewidth(range = c(0.1, 1.6), name = "Viajes") +
+    scale_alpha(range = c(0.08, 0.9), guide = "none") +   # pocos viajes: casi transparente
+    encuadre() +
+    labs(title = titulo, subtitle = subtitulo) +
+    theme_void()
+}
+```
+
+```{r red-dist-mapa, fig.width=9, fig.height=10}
+red_dist(aristas_graf |> filter(encuestados >= 3),
+         "Red de distancias: pares origen-destino de la encuesta",
+         "Pares con al menos 3 viajes encuestados. Color: distancia. Grosor y opacidad: viajes")
+```
+
+### Red de distancias por estrato y por modo
+
+Las mismas redes de las secciones por nivel y por modo, coloreadas por distancia. Aquí se
+dibujan todos los pares de cada red, porque cada una tiene muchas menos aristas que la
+red completa.
+
+```{r red-dist-nivel-bajo, fig.width=9, fig.height=10}
+red_dist(sub_estrato$aristas |> filter(grupo == "Bajo (1-2)"),
+         paste("Red de distancias,", sub_estrato$rotulo("Bajo (1-2)")),
+         "Color: distancia. Grosor y opacidad: viajes")
+```
+
+```{r red-dist-nivel-medio, fig.width=9, fig.height=10}
+red_dist(sub_estrato$aristas |> filter(grupo == "Medio (3-4)"),
+         paste("Red de distancias,", sub_estrato$rotulo("Medio (3-4)")),
+         "Color: distancia. Grosor y opacidad: viajes")
+```
+
+```{r red-dist-nivel-alto, fig.width=9, fig.height=10}
+red_dist(sub_estrato$aristas |> filter(grupo == "Alto (5-6)"),
+         paste("Red de distancias,", sub_estrato$rotulo("Alto (5-6)")),
+         "Color: distancia. Grosor y opacidad: viajes")
+```
+
+```{r red-dist-nivel-municipio, fig.width=9, fig.height=10}
+red_dist(sub_estrato$aristas |> filter(grupo == "Municipio"),
+         paste("Red de distancias,", sub_estrato$rotulo("Municipio")),
+         "Color: distancia. Grosor y opacidad: viajes")
+```
+
+```{r red-dist-modo-transporte-publico, fig.width=9, fig.height=10}
+red_dist(sub_modo$aristas |> filter(grupo == "Transporte público"),
+         paste("Red de distancias,", sub_modo$rotulo("Transporte público")),
+         "Color: distancia. Grosor y opacidad: viajes")
+```
+
+```{r red-dist-modo-auto, fig.width=9, fig.height=10}
+red_dist(sub_modo$aristas |> filter(grupo == "Auto"),
+         paste("Red de distancias,", sub_modo$rotulo("Auto")),
+         "Color: distancia. Grosor y opacidad: viajes")
+```
+
+```{r red-dist-modo-moto, fig.width=9, fig.height=10}
+red_dist(sub_modo$aristas |> filter(grupo == "Moto"),
+         paste("Red de distancias,", sub_modo$rotulo("Moto")),
+         "Color: distancia. Grosor y opacidad: viajes")
+```
+
+```{r red-dist-modo-bicicleta, fig.width=9, fig.height=10}
+red_dist(sub_modo$aristas |> filter(grupo == "Bicicleta"),
+         paste("Red de distancias,", sub_modo$rotulo("Bicicleta")),
+         "Color: distancia. Grosor y opacidad: viajes")
+```
+
+```{r red-dist-modo-a-pie, fig.width=9, fig.height=10}
+red_dist(sub_modo$aristas |> filter(grupo == "A pie"),
+         paste("Red de distancias,", sub_modo$rotulo("A pie")),
+         "Color: distancia. Grosor y opacidad: viajes")
+```
+
+## Distribución de las distancias
+
+Por **arista** (cada par cuenta una vez) y por **viaje** (cada par cuenta según cuántos
+trabajadores lo hacen).
+
+```{r dist-resumen}
+cuantil_pond <- function(x, w, p) { o <- order(x); x[o][which(cumsum(w[o]) >= p * sum(w))[1]] }
+
+data.frame(
+  medida  = c("Por arista", "Por viaje (ponderado)"),
+  media   = c(mean(od$km), weighted.mean(od$km, od$viajes)),
+  mediana = c(median(od$km), cuantil_pond(od$km, od$viajes, 0.5)),
+  p90     = c(quantile(od$km, 0.9), cuantil_pond(od$km, od$viajes, 0.9))) |>
+  mutate(across(where(is.numeric), ~ round(.x, 1)))
+```
+
+```{r dist-hist, fig.width=9, fig.height=4}
+bind_rows(data.frame(tipo = "Por arista", km = od$km, w = 1),
+          data.frame(tipo = "Por viaje (ponderado)", km = od$km, w = od$viajes)) |>
+  ggplot(aes(km, weight = w)) +
+  geom_histogram(aes(y = after_stat(density)), binwidth = 1, fill = paleta[["medio"]],
+                 colour = "white") +
+  facet_wrap(~ tipo) +
+  labs(x = "Distancia entre UTAM de origen y destino (km)", y = "Densidad") +
+  theme_minimal()
+```
+
+## Distancia promedio por UTAM
+
+- **De salida:** qué tan lejos van a trabajar los residentes de la UTAM (ponderado por
+  viajes).
+- **De entrada:** desde qué tan lejos llegan los trabajadores a la UTAM.
+
+```{r dist-por-zat}
+dist_salida <- od |>
+  group_by(ZAT = zat_ori) |>
+  summarise(km_salida = weighted.mean(km, viajes), .groups = "drop")
+
+dist_entrada <- od |>
+  group_by(ZAT = zat_des) |>
+  summarise(km_entrada = weighted.mean(km, viajes), .groups = "drop")
+
+grados <- grados |>
+  left_join(dist_salida, by = "ZAT") |>
+  left_join(dist_entrada, by = "ZAT")
+
+summary(grados[, c("km_salida", "km_entrada")])
+
+# UTAM cuyos residentes viajan más lejos
+grados |> arrange(desc(km_salida)) |> head(10)
+```
+
+```{r dist-estrato}
+# Distancia por estrato del hogar (viajes entre UTAM distintas)
+trabajo |>
+  filter(zat_base(zat_ori) != zat_des, zat_base(zat_ori) %in% zat$ZAT, zat_des %in% zat$ZAT,
+         grupo %in% c("Bajo (1-2)", "Medio (3-4)", "Alto (5-6)")) |>
+  mutate(km = sqrt((coord[zat_ori, "X"] - coord[zat_des, "X"])^2 +
+                   (coord[zat_ori, "Y"] - coord[zat_des, "Y"])^2) / 1000) |>
+  group_by(nivel = factor(grupo, levels = c("Bajo (1-2)", "Medio (3-4)", "Alto (5-6)"))) |>
+  summarise(viajes_encuestados = n(),
+            km_promedio = round(weighted.mean(km, fexp_vj), 1),
+            .groups = "drop")
+```
+
+Cómo leer los dos mapas:
+
+- **Salida** (dónde vive la gente): colores oscuros = sus residentes viajan lejos para
+  trabajar. Muestra qué zonas residenciales están lejos de los empleos.
+- **Entrada** (dónde trabaja la gente): colores oscuros = sus trabajadores llegan desde
+  lejos. Muestra qué centros de empleo atraen gente de toda la ciudad y cuáles emplean
+  sobre todo a vecinos.
+
+Los rangos de km son los mismos en los dos mapas, para poder compararlos. Las UTAM
+rurales (cerros orientales, Usme rural, zona norte, Sumapaz y la zona rural de los
+municipios) se excluyeron desde el inicio: son muy extensas y tienen cerca del 0,6% de
+los viajes.
+
+```{r dist-mapas-fun}
+mapa_km <- function(var, titulo) {
+  # Las UTAM mixtas tienen dos nodos de origen (B y A): se promedian ponderando por viajes
+  peso <- if (var == "km_salida") "viajes_salida" else "viajes_entrada"
+  valores <- grados |>
+    filter(!is.na(.data[[var]])) |>
+    group_by(ZAT = zat_base(ZAT)) |>
+    summarise(valor = weighted.mean(.data[[var]], .data[[peso]]), .groups = "drop")
+  zat |>
+    filter(NOMMun %in% mun_principales_mapa) |>
+    left_join(valores, by = "ZAT") |>
+    mutate(rango = cut(valor, cortes_km, labels = etiq_km, include.lowest = TRUE)) |>
+    ggplot() +
+    geom_sf(data = utam, fill = "grey95", colour = "grey80", linewidth = 0.15) +
+    geom_sf(aes(fill = rango), colour = "white", linewidth = 0.05) +
+    capa_limites() +
+    capa_nombres() +
+    scale_fill_paleta(drop = FALSE, na.translate = FALSE, name = "km promedio") +
+    encuadre() +
+    labs(title = titulo, subtitle = "Gris: sin viajes. Líneas: localidades y municipios (punteado)") +
+    theme_void()
+}
+```
+
+```{r dist-mapa-salida, fig.width=9, fig.height=10}
+mapa_km("km_salida", "Distancia promedio a la que van a trabajar los residentes de cada UTAM")
+```
+
+```{r dist-mapa-entrada, fig.width=9, fig.height=10}
+mapa_km("km_entrada", "Distancia promedio desde la que llegan los trabajadores a cada UTAM")
+```
+
+```{r dist-figura-latex, include=FALSE}
+ggsave(file.path("figuras_latex", "dist_mapas.png"),
+       gridExtra::arrangeGrob(mapa_km("km_salida", "Residentes: km hasta el trabajo"),
+                              mapa_km("km_entrada", "Trabajadores: km desde la casa"), ncol = 2),
+       width = 15, height = 9, dpi = 300, bg = "white")
+```
+
+## Centralidad con la distancia como costo
+
+Armónica (entrada y salida) e intermediación, con los km como costo de cada arista. Se usa
+la armónica porque la red no es fuertemente conexa.
+
+```{r dist-centralidad}
+cent_dist <- data.frame(
+  ZAT      = V(g_dist)$name,
+  arm_in   = harmonic_centrality(g_dist, mode = "in",  weights = E(g_dist)$weight),
+  arm_out  = harmonic_centrality(g_dist, mode = "out", weights = E(g_dist)$weight),
+  inter_km = betweenness(g_dist, directed = TRUE, weights = E(g_dist)$weight, normalized = TRUE))
+cent_dist$nombre <- nombres_utam$nombre[match(cent_dist$ZAT, nombres_utam$ZAT)]
+grados <- grados |> left_join(cent_dist |> dplyr::select(ZAT, intermediacion = inter_km), by = "ZAT")
+
+top_dist <- function(v) cent_dist$nombre[order(cent_dist[[v]], decreasing = TRUE)[1:10]]
+knitr::kable(data.frame(Posición = 1:10, `Armónica ent. (km)` = top_dist("arm_in"),
+                        `Armónica sal. (km)` = top_dist("arm_out"),
+                        `Intermediación (km)` = top_dist("inter_km"), check.names = FALSE))
+```
+
+## Medidas de la red de distancias
+
+Las mismas medidas de caminos, pero contando **kilómetros** en lugar de pasos, y la
+asortatividad por distancia.
+
+```{r medidas-dist}
+km_sal <- grados$km_salida[match(V(g_dist)$name, grados$ZAT)]
+km_sal[is.na(km_sal)] <- 0   # UTAM que solo reciben
+
+data.frame(
+  medida = c("Camino medio (km, por la red)", "Diámetro (km, por la red)",
+             "Distancia media de las aristas (km)",
+             "Asortatividad por distancia de salida",
+             "Correlación grado de salida – km de salida"),
+  valor = round(c(
+    mean_distance(g_dist, directed = TRUE, unconnected = TRUE),   # usa weight = km
+    diameter(g_dist, directed = TRUE, unconnected = TRUE),
+    mean(E(g_dist)$weight),
+    assortativity(g_dist, values = km_sal, directed = TRUE),
+    cor(grados$grado_salida, grados$km_salida, use = "complete.obs")), 3))
+```
+
+- **Asortatividad por distancia:** si es positiva, las UTAM cuyos residentes viajan lejos
+  envían trabajadores a UTAM cuyos residentes también viajan lejos (por ejemplo, entre
+  zonas de la periferia).
+- **Grado vs km:** si es positiva, las UTAM que reparten trabajadores entre muchas zonas
+  son también las que viajan más lejos.
+
+## Relación entre las dos redes
+
+¿Los pares con más viajes son los más cortos? Si la elasticidad es negativa, el flujo
+cae con la distancia (efecto de gravedad).
+
+```{r dos-redes, fig.width=6, fig.height=4}
+ggplot(od, aes(km, viajes)) +
+  geom_point(alpha = 0.1, size = 0.6) +
+  geom_smooth(method = "loess", colour = paleta[["intenso"]]) +
+  scale_x_log10() + scale_y_log10() +
+  labs(x = "Distancia (km, log)", y = "Viajes expandidos (log)") +
+  theme_minimal()
+
+cor(log(od$km), log(od$viajes), method = "spearman")
+coef(lm(log(viajes) ~ log(km), data = od))   # elasticidad flujo-distancia
+
+# ¿La distancia pesa en que exista el par? % de los pares posibles que tienen viajes
+xy_nodos <- coord[V(g_viajes)$name, c("X", "Y")]
+d_todos  <- as.matrix(dist(xy_nodos)) / 1000
+existe   <- as_adjacency_matrix(g_viajes, sparse = FALSE) > 0
+fuera    <- row(d_todos) != col(d_todos)
+data.frame(km = cut(d_todos[fuera], c(0, 2, 5, 10, 20, Inf),
+                    labels = c("< 2", "2 – 5", "5 – 10", "10 – 20", "> 20")),
+           existe = existe[fuera]) |>
+  group_by(km) |>
+  summarise(pares_posibles = n(), pct_con_viajes = round(100 * mean(existe), 2))
+```
+
+**Cómo leerlo.** Por UTAM la distancia pesa de dos formas:
+
+- **En si existe el par:** el porcentaje de pares posibles con viajes cae de 83% entre
+  UTAM a menos de 2 km a 16% entre UTAM a más de 20 km.
+- **En el volumen, poco:** entre los pares que sí tienen viajes, la elasticidad es
+  ≈ −0,22: si la distancia se duplica, los viajes del par bajan en promedio un 14%
+  (2^−0,22^ ≈ 0,86): un efecto de gravedad débil.
+
+El efecto de la distancia sigue estando, sobre todo, en la existencia de las conexiones.
+
+# Comparación de las redes por estrato y por modo
+
+Para cada red (todos los viajes, cada nivel socioeconómico del hogar y cada modo) se
+calculan las mismas medidas. La red de distancias de cada grupo tiene los mismos nodos y
+aristas que su red de viajes; solo cambia el peso (km en vez de viajes), así que las dos
+se resumen en una sola tabla.
+
+- **Tamaño:** viajes (expandidos), viajes encuestados, nodos, aristas, densidad.
+- **Grado y fuerza medios:** aristas y viajes por nodo.
+- **Reciprocidad y transitividad:** cada arista cuenta igual.
+- **Componente gigante:** % de los nodos en el componente débil más grande.
+- **Caminos en saltos:** camino medio y diámetro contando aristas (red de viajes, sin pesos).
+- **Caminos en km:** camino medio y diámetro sumando los km de las aristas (red de
+  distancias, el km es el costo).
+- **km por arista y por viaje:** distancia media de los pares, y ponderada por viajes.
+- **Asortatividad:** por grado (salida → entrada y entrada → entrada), por nivel
+  socioeconómico de la UTAM (sin las "Sin dato") y por distancia de salida de la UTAM
+  (¿las zonas cuyos residentes viajan lejos se conectan entre sí?).
+
+```{r medidas-subredes-fun}
+medidas_subred <- function(a) {
+  g <- graph_from_data_frame(
+    a |> transmute(from = zat_ori, to = zat_des, weight = viajes, km), directed = TRUE)
+
+  # Nivel de la UTAM, para la asortatividad nominal (sin "Sin dato")
+  niv  <- as.character(grados$nivel[match(V(g)$name, grados$ZAT)])
+  con_niv <- which(!is.na(niv) & niv != "Sin dato")
+  g_niv <- induced_subgraph(g, con_niv)
+  tipo  <- as.integer(factor(niv[con_niv], levels = niveles))
+
+  # km promedio de salida de cada UTAM dentro de esta red (solo UTAM que envían)
+  ks <- a |> group_by(zat_ori) |> summarise(k = weighted.mean(km, viajes), .groups = "drop")
+  kv <- ks$k[match(V(g)$name, ks$zat_ori)]
+  g_k <- induced_subgraph(g, which(!is.na(kv)))
+
+  c(viajes              = round(sum(a$viajes)),
+    encuestados         = sum(a$encuestados),
+    nodos               = vcount(g),
+    aristas             = ecount(g),
+    densidad            = round(edge_density(g), 4),
+    grado_medio         = round(ecount(g) / vcount(g), 2),
+    fuerza_media        = round(sum(a$viajes) / vcount(g)),
+    reciprocidad        = round(reciprocity(g), 3),
+    transitividad       = round(transitivity(as_undirected(g, mode = "collapse"),
+                                             type = "global"), 3),
+    comp_gigante_pct    = round(100 * max(components(g, mode = "weak")$csize) / vcount(g), 1),
+    camino_medio_saltos = round(mean_distance(g, weights = NA, directed = TRUE,
+                                              unconnected = TRUE), 2),
+    diametro_saltos     = diameter(g, weights = NA, directed = TRUE, unconnected = TRUE),
+    camino_medio_km     = round(mean_distance(g, weights = E(g)$km, directed = TRUE,
+                                              unconnected = TRUE), 1),
+    diametro_km         = round(diameter(g, weights = E(g)$km, directed = TRUE,
+                                         unconnected = TRUE), 1),
+    km_por_arista       = round(mean(a$km), 1),
+    km_por_viaje        = round(weighted.mean(a$km, a$viajes), 1),
+    asort_grado_sal_ent = round(assortativity(g, values = degree(g, mode = "out"),
+                                              values.in = degree(g, mode = "in"),
+                                              directed = TRUE), 3),
+    asort_grado_ent_ent = round(assortativity(g, values = degree(g, mode = "in"),
+                                              values.in = degree(g, mode = "in"),
+                                              directed = TRUE), 3),
+    asort_nivel         = round(assortativity_nominal(g_niv, types = tipo, directed = TRUE), 3),
+    asort_km_salida     = round(assortativity(g_k, values = kv[!is.na(kv)], directed = TRUE), 3))
+}
+
+todos <- od |> transmute(zat_ori, zat_des, viajes, encuestados, km)
+
+tabla_subredes <- function(sub) {
+  redes <- c(list(Todos = todos), split(sub$aristas, sub$aristas$grupo))
+  m <- sapply(redes, medidas_subred)
+  # Cada fila con su propio formato (miles con punto, decimales con coma)
+  tabla <- t(apply(m, 1, function(fila)
+    format(fila, big.mark = ".", decimal.mark = ",", trim = TRUE,
+           drop0trailing = TRUE, scientific = FALSE)))
+  data.frame(medida = rownames(m), tabla, check.names = FALSE, row.names = NULL)
+}
+```
+
+## Por estrato del hogar
+
+Recuerda que aquí el nivel es el del **hogar que viaja**; la asortatividad por nivel usa
+el nivel de la **UTAM**.
+
+```{r medidas-subredes-nivel}
+tabla_subredes(sub_estrato)
+```
+
+## Por modo de transporte
+
+```{r medidas-subredes-modo}
+tabla_subredes(sub_modo)
+```
+
+**Cómo leer las medidas en km.** El **km por viaje** es la distancia real que recorre en
+promedio cada trabajador (en línea recta). El **camino medio** y el **diámetro en km**
+son otra cosa: la distancia del camino más corto *a través de la red*, encadenando
+aristas, entre dos UTAM cualesquiera. Crecen cuando la red es más dispersa (pocas
+aristas obligan a dar más saltos), así que miden qué tan conectada está la red, no qué
+tan lejos viaja la gente.
+
+**La red de municipios** solo tiene aristas de un municipio hacia Bogotá (los destinos
+son siempre Bogotá). Por eso no tiene caminos de más de un salto, su reciprocidad y
+transitividad son 0 y algunas asortatividades no se pueden calcular (NaN).
+
+**Cuidado al comparar.** Las redes con menos viajes encuestados (nivel alto, municipios,
+auto, bicicleta, a pie) tienen menos nodos y aristas también porque la muestra es más
+pequeña: una arista existe si al menos un viaje encuestado la recorre. Por eso conviene
+comparar sobre todo las medidas que no dependen tanto del tamaño (km por viaje,
+asortatividad, transitividad) y leer con cautela el número de aristas, el grado medio,
+el diámetro y el camino medio.
+
+## Perfil de cada red y similitud entre redes
+
+Para cada red (por nivel, por modo y por nivel × modo):
+
+- **Perfil:** tamaño, densidad, grado medio, reciprocidad, transitividad, % de viajes al
+  10% de las UTAM que más reciben, km y tiempo medios, y las tres UTAM principales según
+  autoridad, hub, PageRank e intermediación.
+- **Disimilitud de Duncan** entre dos redes: % de los trabajadores de una red que
+  tendrían que cambiar de UTAM (de destino o de origen) para repartirse igual que la otra.
+  0 = iguales, 100 = sin UTAM en común.
+- Las medidas binarias (nodos, aristas, grado, transitividad) crecen con el número de
+  encuestados de cada red; la comparación se apoya sobre todo en las medidas pesadas por
+  viajes (concentración, km, tiempo) y en la disimilitud.
+- **Nivel × modo:** solo Bogotá y las celdas con al menos 150 viajes encuestados.
+
+Tiempo medio de un grupo $g$, con $f_v$ el factor de expansión del viaje $v$ y $t_v$ su
+duración: $\bar t_g = \sum_{v \in g} f_v t_v / \sum_{v \in g} f_v$ (igual para los km).
+
+```{r comparacion-redes-fun}
+# Viajes al trabajo entre UTAM distintas (las mismas filas que usan las subredes)
+viajes_red <- trabajo |>
+  filter(zat_base(zat_ori) != zat_des, zat_base(zat_ori) %in% zat$ZAT, zat_des %in% zat$ZAT) |>
+  mutate(duracion = suppressWarnings(as.numeric(gsub(",", ".", duracion_min))))
+
+# Red (aristas y grafo) de un conjunto de viajes
+armar_red <- function(v) {
+  a <- v |> group_by(zat_ori, zat_des) |>
+    summarise(viajes = sum(fexp_vj), encuestados = n(), .groups = "drop") |>
+    mutate(km = sqrt((coord[zat_des, "X"] - coord[zat_ori, "X"])^2 +
+                     (coord[zat_des, "Y"] - coord[zat_ori, "Y"])^2) / 1000)
+  list(a = a, g = graph_from_data_frame(a |> transmute(from = zat_ori, to = zat_des,
+                                                        weight = viajes, km), directed = TRUE))
+}
+
+# % de los viajes que llegan al 10% de las UTAM que más reciben
+concentracion <- function(g) {
+  s <- sort(strength(g, mode = "in"), decreasing = TRUE)
+  round(100 * sum(s[seq_len(ceiling(0.1 * vcount(g)))]) / sum(s), 1)
+}
+
+# Medidas numéricas de una red (las que dependen del tamaño de la muestra y las que no)
+medidas_num <- function(r) {
+  g <- r$g
+  c(nodos         = vcount(g),
+    aristas       = ecount(g),
+    densidad      = edge_density(g),
+    grado_medio   = ecount(g) / vcount(g),
+    reciprocidad  = reciprocity(g),
+    transitividad = transitivity(as_undirected(g, mode = "collapse"), type = "global"),
+    concentracion = concentracion(g),
+    km_viaje      = weighted.mean(r$a$km, r$a$viajes))
+}
+
+# Nombre de la UTAM (las de los municipios no tienen nombre: municipio y código)
+nombre_utam <- function(z) {
+  i <- match(z, nombres_utam$ZAT)
+  ifelse(is.na(i) | nombres_utam$nombre[i] %in% c("n/a", "N/a", "N/A"),
+         paste0(nombres_utam$localidad[i], " (", z, ")"), nombres_utam$nombre[i])
+}
+
+# Perfil completo de la red de un grupo: tamaño, estructura, centralidades y tiempo
+perfil_red <- function(v) {
+  r <- armar_red(v); g <- r$g; w <- E(g)$weight
+  h <- hits_scores(g, scale = TRUE, weights = w)
+  pr <- page_rank(g, directed = TRUE, damping = 0.85, weights = w)$vector
+  inter <- betweenness(g, directed = TRUE, normalized = TRUE, weights = NA)
+  top <- function(x, k = 3) if (max(x) <= 0) "-" else
+    paste(nombre_utam(names(sort(x, decreasing = TRUE))[1:k]), collapse = ", ")
+  m <- medidas_num(r)
+  list(Encuestados = nrow(v),
+       Viajes = round(sum(v$fexp_vj)),
+       Nodos = m[["nodos"]], Aristas = m[["aristas"]],
+       Densidad = round(m[["densidad"]], 3),
+       `Grado medio` = round(m[["grado_medio"]], 1),
+       Reciprocidad = round(m[["reciprocidad"]], 2),
+       Transitividad = round(m[["transitividad"]], 2),
+       `% viajes al 10% de destinos` = m[["concentracion"]],
+       `km por viaje` = round(m[["km_viaje"]], 1),
+       `Tiempo medio (min)` = round(weighted.mean(v$duracion, v$fexp_vj, na.rm = TRUE), 1),
+       `Autoridades (top 3)` = top(setNames(h$authority, V(g)$name)),
+       `Hubs (top 3)` = top(setNames(h$hub, V(g)$name)),
+       `PageRank (top 3)` = top(setNames(pr, V(g)$name)),
+       `Intermediación (top 3)` = top(setNames(inter, V(g)$name)))
+}
+
+tabla_perfiles <- function(grupos) {
+  p <- lapply(grupos, perfil_red)
+  filas <- names(p[[1]])
+  tabla <- sapply(p, function(x) sapply(x, function(v)
+    if (is.numeric(v)) format(v, big.mark = ".", decimal.mark = ",", scientific = FALSE,
+                              trim = TRUE, drop0trailing = TRUE) else v))
+  data.frame(Medida = filas, tabla, check.names = FALSE, row.names = NULL)
+}
+
+# Índice de disimilitud de Duncan entre las distribuciones de destinos (o de orígenes)
+# de dos grupos: % de los trabajadores de un grupo que tendrían que cambiar de UTAM
+# para que los dos grupos se repartieran igual. 0 = idénticos, 100 = sin UTAM en común.
+disimilitud <- function(v1, v2, lado = c("zat_des", "zat_ori")) {
+  lado <- match.arg(lado)
+  p <- tapply(v1$fexp_vj, v1[[lado]], sum); q <- tapply(v2$fexp_vj, v2[[lado]], sum)
+  z <- union(names(p), names(q))
+  p <- p[z]; q <- q[z]; p[is.na(p)] <- 0; q[is.na(q)] <- 0
+  round(50 * sum(abs(p / sum(p) - q / sum(q))), 1)
+}
+
+matriz_disimilitud <- function(grupos, lado) {
+  n <- names(grupos)
+  m <- outer(n, n, Vectorize(function(i, j) if (i == j) 0 else
+    disimilitud(grupos[[i]], grupos[[j]], lado)))
+  dimnames(m) <- list(n, n); m
+}
+
+# Grupos de viajes por estrato, por modo y por estrato x modo
+por_nivel <- split(viajes_red |> filter(grupo %in% grupos_graf),
+                   factor(viajes_red$grupo[viajes_red$grupo %in% grupos_graf], levels = grupos_graf))
+por_modo  <- split(viajes_red |> filter(modo_tte %in% modos_graf),
+                   factor(viajes_red$modo_tte[viajes_red$modo_tte %in% modos_graf], levels = modos_graf))
+
+# Celdas estrato x modo (solo Bogotá) con al menos 150 viajes encuestados
+min_celda <- 150
+niveles_bog <- c("Bajo (1-2)", "Medio (3-4)", "Alto (5-6)")
+celdas <- viajes_red |>
+  filter(grupo %in% niveles_bog, modo_tte %in% modos_graf) |>
+  mutate(celda = paste(sub(" .*", "", grupo), "-", modo_tte))
+orden_celdas <- as.vector(t(outer(sub(" .*", "", niveles_bog), modos_graf, paste, sep = " - ")))
+n_celda <- table(factor(celdas$celda, levels = orden_celdas))
+por_celda <- split(celdas, factor(celdas$celda, levels = orden_celdas))
+por_celda <- por_celda[n_celda >= min_celda]
+
+# Perfiles en formato largo (una fila por red): útil cuando hay muchas redes
+tabla_perfiles_filas <- function(grupos, cols = c("Encuestados", "Nodos", "Aristas",
+    "Grado medio", "Transitividad", "% viajes al 10% de destinos", "km por viaje",
+    "Tiempo medio (min)", "Autoridades (top 3)")) {
+  t <- tabla_perfiles(grupos)
+  m <- t(as.matrix(t[, -1])); colnames(m) <- t$Medida
+  data.frame(Red = rownames(m), m[, cols, drop = FALSE], check.names = FALSE, row.names = NULL)
+}
+
+# Disimilitud de destinos entre estratos, dentro de cada modo
+disimilitud_niveles_por_modo <- function(lado = "zat_des") {
+  pares <- list(c("Bajo", "Medio"), c("Bajo", "Alto"), c("Medio", "Alto"))
+  t(sapply(modos_graf, function(m) sapply(pares, function(p) {
+    a <- por_celda[[paste(p[1], "-", m)]]; b <- por_celda[[paste(p[2], "-", m)]]
+    if (is.null(a) || is.null(b)) NA else disimilitud(a, b, lado)
+  }) |> setNames(sapply(pares, paste, collapse = "-"))))
+}
+
+cuantil_pond <- function(x, w, p) { o <- order(x); unname(x[o][which(cumsum(w[o]) >= p * sum(w))[1]]) }
+mediana_pond <- function(x, w) cuantil_pond(x, w, 0.5)
+
+# Medidas de la red de distancias de un grupo (mismas aristas, peso = km)
+medidas_distancia <- function(v) {
+  v <- v |> mutate(km = sqrt((coord[zat_des, "X"] - coord[zat_ori, "X"])^2 +
+                             (coord[zat_des, "Y"] - coord[zat_ori, "Y"])^2) / 1000)
+  r <- armar_red(v); a <- r$a
+  g <- graph_from_data_frame(a |> transmute(from = zat_ori, to = zat_des, weight = km),
+                             directed = TRUE)
+  ks <- a |> group_by(zat_ori) |> summarise(k = weighted.mean(km, viajes), .groups = "drop")
+  kv <- ks$k[match(V(g)$name, ks$zat_ori)]
+  g_k <- induced_subgraph(g, which(!is.na(kv)))
+  t_ok <- !is.na(v$duracion)
+  km_m <- weighted.mean(v$km, v$fexp_vj); t_m <- weighted.mean(v$duracion[t_ok], v$fexp_vj[t_ok])
+  c(`km por viaje (media)`   = round(km_m, 1),
+    `km por viaje (mediana)` = round(mediana_pond(v$km, v$fexp_vj), 1),
+    `km por viaje (p90)`     = round(cuantil_pond(v$km, v$fexp_vj, 0.9), 1),
+    `km por arista`          = round(mean(a$km), 1),
+    `Camino medio (km)`      = round(mean_distance(g, directed = TRUE, unconnected = TRUE), 1),
+    `Diámetro (km)`          = round(diameter(g, directed = TRUE, unconnected = TRUE), 1),
+    `Asortatividad por km`   = round(assortativity(g_k, values = kv[!is.na(kv)],
+                                                   directed = TRUE), 2),
+    `Elasticidad viajes-km`  = round(coef(lm(log(viajes) ~ log(km), data = a))[[2]], 2),
+    `Tiempo medio (min)`     = round(t_m, 1),
+    `Tiempo mediano (min)`   = round(mediana_pond(v$duracion[t_ok], v$fexp_vj[t_ok]), 1),
+    `Velocidad (km/h)`       = round(km_m / (t_m / 60), 1))
+}
+
+tabla_distancias <- function(grupos, filas = FALSE) {
+  m <- sapply(grupos, medidas_distancia)
+  f <- apply(m, 2, function(x) format(x, decimal.mark = ",", trim = TRUE, drop0trailing = TRUE))
+  if (filas) data.frame(Red = colnames(m), t(f), check.names = FALSE, row.names = NULL)
+  else data.frame(Medida = rownames(m), f, check.names = FALSE, row.names = NULL)
+}
+```
+
+### Por estrato
+
+```{r perfiles-nivel}
+knitr::kable(tabla_perfiles(por_nivel))
+knitr::kable(matriz_disimilitud(por_nivel, "zat_des"), caption = "Disimilitud de destinos (%)")
+knitr::kable(matriz_disimilitud(por_nivel, "zat_ori"), caption = "Disimilitud de orígenes (%)")
+```
+
+### Por modo
+
+```{r perfiles-modo}
+knitr::kable(tabla_perfiles(por_modo))
+knitr::kable(matriz_disimilitud(por_modo, "zat_des"), caption = "Disimilitud de destinos (%)")
+knitr::kable(matriz_disimilitud(por_modo, "zat_ori"), caption = "Disimilitud de orígenes (%)")
+```
+
+### Por estrato y modo
+
+```{r perfiles-nivel-modo}
+n_celda
+knitr::kable(tabla_perfiles_filas(por_celda))
+knitr::kable(tabla_perfiles_filas(por_celda, c("Hubs (top 3)", "PageRank (top 3)")))
+knitr::kable(disimilitud_niveles_por_modo("zat_des"),
+             caption = "Disimilitud de destinos entre estratos, con el mismo modo (%)")
+```
+
+### Red de distancias por estrato, por modo y por estrato × modo
+
+Mismas aristas, peso = km. Velocidad = km medio / tiempo medio (en línea recta).
+
+```{r distancias-grupos}
+knitr::kable(tabla_distancias(c(list(Todos = viajes_red), por_nivel)))
+knitr::kable(tabla_distancias(c(list(Todos = viajes_red), por_modo)))
+knitr::kable(tabla_distancias(por_celda, filas = TRUE))
+```
+
+# Comunidades y bloques: Louvain y SBM
+
+Dos maneras de agrupar las UTAM a partir de la red de viajes, como en clase:
+
+- **Louvain** busca **comunidades**: grupos de UTAM con muchos viajes *entre ellas* y
+  pocos hacia afuera (maximiza la modularidad). Responde a la pregunta: ¿qué zonas forman
+  un mismo mercado laboral local, en el que la gente vive y trabaja?
+- **SBM** (modelo de bloques estocásticos) busca **bloques**: grupos de UTAM que se
+  conectan *de la misma forma* con el resto, aunque no se conecten entre ellas. Por
+  ejemplo, todas las UTAM residenciales que mandan trabajadores al centro quedan en un
+  mismo bloque, aunque no haya viajes entre ellas. Responde a la pregunta: ¿qué papeles
+  cumplen las zonas (residencia, empleo, mixtas)?
+
+## Louvain
+
+Louvain trabaja con redes no dirigidas: el peso entre dos UTAM es la suma de los viajes
+en los dos sentidos. El algoritmo tiene un componente aleatorio, así que se corre 100
+veces y se queda la partición con mayor modularidad.
+
+```{r louvain}
+g_nd <- as_undirected(g_viajes, mode = "collapse",
+                      edge.attr.comb = list(weight = "sum", "ignore"))
+
+set.seed(2026)
+corridas <- lapply(1:100, function(i) cluster_louvain(g_nd, weights = E(g_nd)$weight))
+modularidades <- sapply(corridas, modularity)
+louvain <- corridas[[which.max(modularidades)]]
+
+summary(modularidades)
+c(comunidades = length(louvain), modularidad = round(max(modularidades), 3))
+sort(sizes(louvain), decreasing = TRUE)
+
+grados$louvain <- membership(louvain)[grados$ZAT]
+```
+
+Una modularidad por encima de 0,3 suele leerse como estructura de comunidades clara.
+Aquí queda en **0,19 con solo 3 comunidades**: los viajes cortos entre barrios vecinos
+quedan **dentro** de una UTAM y no entran en la red (12,5% de los viajes). Lo que queda son tres grandes mitades de la ciudad:
+
+- **Norte** (comunidad 1): Suba, Usaquén, parte de Engativá, Chía y Cajicá.
+- **Occidente** (comunidad 3): Kennedy, Fontibón, Bosa, Funza, Mosquera y parte de Soacha.
+- **Sur y centro** (comunidad 2): Ciudad Bolívar, Usme, Rafael Uribe, San Cristóbal y el
+  centro (Santa Fe, Los Mártires, Chapinero), que es adonde trabaja buena parte del sur.
+
+Perfil de cada comunidad. **% interno** es la parte de los viajes que salen de la
+comunidad y se quedan en ella (autocontención); **entrada / salida** mayor que 1 indica
+que la comunidad recibe más trabajadores de los que envía.
+
+```{r louvain-perfil}
+perfil_grupos <- function(grupo) {
+  com <- setNames(grupo, grados$ZAT)
+  internos_com <- od |>
+    mutate(g_ori = com[zat_ori], g_des = com[zat_des]) |>
+    group_by(grupo = g_ori) |>
+    summarise(pct_interno = round(100 * sum(viajes[g_ori == g_des]) / sum(viajes)), .groups = "drop")
+
+  grados |>
+    mutate(grupo = grupo,
+           lugar = ifelse(bogota, as.character(localidad_zat[zat_base(ZAT)]), municipio)) |>
+    group_by(grupo) |>
+    summarise(utam           = n(),
+              viajes_salida  = round(sum(viajes_salida)),
+              viajes_entrada = round(sum(viajes_entrada)),
+              entrada_salida = round(sum(viajes_entrada) / sum(viajes_salida), 2),
+              pct_bajo  = round(100 * mean(nivel == "Bajo (1-2)",  na.rm = TRUE)),
+              pct_medio = round(100 * mean(nivel == "Medio (3-4)", na.rm = TRUE)),
+              pct_alto  = round(100 * mean(nivel == "Alto (5-6)",  na.rm = TRUE)),
+              principales = paste(head(names(sort(table(lugar), decreasing = TRUE)), 3),
+                                  collapse = ", "),
+              .groups = "drop") |>
+    left_join(internos_com, by = "grupo") |>
+    relocate(pct_interno, .after = entrada_salida) |>
+    arrange(desc(viajes_salida))
+}
+
+# Localidad de cada UTAM de Bogotá (la UTAM que contiene su punto)
+localidad_zat <- {
+  pt <- st_as_sf(data.frame(ZAT = rownames(coord), X = coord[, "X"], Y = coord[, "Y"]),
+                 coords = c("X", "Y"), crs = 3116)
+  pt <- pt[!grepl("-[BA]$", pt$ZAT), ]
+  loc <- st_join(pt, localidades |> st_transform(3116) |> dplyr::select(localidad))
+  setNames(loc$localidad, loc$ZAT)
+}
+
+knitr::kable(perfil_grupos(grados$louvain), format.args = list(big.mark = "."),
+             col.names = c("Comunidad", "UTAM", "Viajes salida", "Viajes entrada",
+                           "Entrada / salida", "% interno", "% bajo", "% medio", "% alto",
+                           "Principales localidades / municipios"))
+```
+
+Mapa de las comunidades. Cada UTAM se pinta con el color de su comunidad (las comunidades
+con menos de 3 UTAM quedarían en gris). Aquí no se usa la paleta del documento porque las comunidades no tienen
+orden: son categorías.
+
+```{r louvain-mapa-fun}
+colores_grupo <- function(k) setNames(hcl.colors(k, "Dark 3"), NULL)
+
+mapa_grupos <- function(grupo, titulo, rotulo, min_zat = 3, alpha = NULL,
+                        otras = "Otras") {
+  d <- grados |>
+    mutate(grupo = grupo, zat_poly = zat_base(ZAT), a = if (is.null(alpha)) 1 else alpha) |>
+    group_by(zat_poly) |> slice_max(viajes_salida, n = 1, with_ties = FALSE) |> ungroup()
+  grandes <- names(which(table(grupo) >= min_zat))
+  d$grupo <- factor(ifelse(d$grupo %in% grandes, d$grupo, otras),
+                    levels = c(grandes, otras))
+  pol <- zat |> filter(ZAT %in% d$zat_poly) |>
+    left_join(d |> dplyr::select(ZAT = zat_poly, grupo, a), by = "ZAT")
+  colores <- setNames(c(colores_grupo(length(grandes)), "grey85"), c(grandes, otras))
+  p <- ggplot() +
+    capa_fondo() +
+    geom_sf(data = pol, aes(fill = grupo, alpha = a), colour = "white", linewidth = 0.05) +
+    capa_limites() + capa_nombres() +
+    scale_fill_manual(values = colores, name = rotulo) +
+    labs(title = titulo) + encuadre() + theme_void()
+  if (is.null(alpha)) p + scale_alpha_identity()
+  else p + scale_alpha_continuous(range = c(0.25, 1), name = "Prob. de pertenencia")
+}
+```
+
+```{r louvain-mapa, fig.width=9, fig.height=10}
+mapa_grupos(grados$louvain, "Comunidades de Louvain", "Comunidad")
+```
+
+## Louvain en la red de distancias
+
+Louvain se aplica también a la red de distancias, sin dirección y con peso = 1/km, para
+que los pares cercanos pesen más. Se compara con la partición de la red de viajes con el
+ARI (índice de Rand ajustado) y la NMI (información mutua normalizada): 1 = particiones
+iguales, 0 = no coinciden más que por azar.
+
+```{r louvain-distancias}
+g_inv <- graph_from_data_frame(od |> transmute(from = zat_ori, to = zat_des, weight = 1 / km),
+                               directed = TRUE, vertices = nodos_zat)
+g_inv_nd <- as_undirected(g_inv, mode = "collapse", edge.attr.comb = list(weight = "sum", "ignore"))
+
+set.seed(2026)
+corridas_d <- lapply(1:100, function(i) cluster_louvain(g_inv_nd, weights = E(g_inv_nd)$weight))
+louvain_dist <- corridas_d[[which.max(sapply(corridas_d, modularity))]]
+
+particiones <- list(`Louvain - viajes` = louvain, `Louvain - distancias` = louvain_dist)
+resumen_part <- t(sapply(particiones, function(p) {
+  m <- membership(p)[V(g_viajes)$name]
+  c(Grupos = length(unique(m)),
+    `UTAM en el mayor` = max(table(m)),
+    `Modularidad (viajes, dirigida)` = round(modularity(g_viajes, m, weights = E(g_viajes)$weight,
+                                                        directed = TRUE), 3),
+    `ARI con Louvain - viajes` = round(compare(m, membership(louvain)[V(g_viajes)$name],
+                                               method = "adjusted.rand"), 2),
+    `NMI con Louvain - viajes` = round(compare(m, membership(louvain)[V(g_viajes)$name],
+                                               method = "nmi"), 2))
+}))
+knitr::kable(resumen_part, format.args = list(decimal.mark = ","))
+
+grados$louvain_dist <- membership(louvain_dist)[grados$ZAT]
+knitr::kable(perfil_grupos(grados$louvain_dist), format.args = list(big.mark = "."),
+             col.names = c("Comunidad", "UTAM", "Viajes salida", "Viajes entrada",
+                           "Entrada / salida", "% interno", "% bajo", "% medio", "% alto",
+                           "Principales localidades / municipios"))
+```
+
+```{r comunidades-mapas, fig.width=14, fig.height=8}
+mapas_com <- gridExtra::arrangeGrob(
+  mapa_grupos(grados$louvain, "Louvain: red de viajes", "Comunidad"),
+  mapa_grupos(grados$louvain_dist, "Louvain: red de distancias (1/km)", "Comunidad"),
+  ncol = 2)
+grid::grid.draw(mapas_com)
+ggsave(file.path("figuras_latex", "comunidades_mapas.png"), mapas_com,
+       width = 15, height = 9, dpi = 300, bg = "white")
+```
+
+**Cómo leerlo.** Louvain parte la ciudad, pero con modularidad baja (0,19 en viajes):
+hay zonas (norte, occidente, sur-centro), no mercados laborales separados. En la red de
+distancias Louvain da grupos más compactos geográficamente, porque el peso 1/km premia los
+pares cercanos.
+
+## Modelo de bloques estocásticos (SBM)
+
+Como en clase, se usa un **SBM de Bernoulli dirigido** sobre la red **binaria**: la
+celda (i, j) vale 1 si al menos un trabajador encuestado vive en la UTAM *i* y trabaja en
+la UTAM *j*, y 0 si no. El modelo estima, para cada par de bloques, la **probabilidad** de
+que exista una arista de una UTAM del primero hacia una UTAM del segundo. Al ser dirigido,
+la probabilidad de *k* hacia *l* puede ser distinta de la de *l* hacia *k*: eso es lo que
+separa las zonas que envían trabajadores de las que los reciben.
+
+**Ojo: por UTAM la red binaria es densa** (densidad ≈ 0,36: uno de cada tres pares
+posibles tiene al menos un viaje encuestado). La red binaria dice entonces menos que la
+de viajes, porque muchas aristas son de un solo encuestado. Se usa igual, como en clase.
+
+El número de bloques se elige con el **ICL** (criterio de verosimilitud integrada
+completa): el mayor ICL es el mejor equilibrio entre ajuste y número de bloques. El ajuste
+toma varios minutos, así que se guarda en `sbm_utam_bernoulli.rds` y solo se vuelve a
+correr si cambian los nodos.
+
+```{r sbm-ajuste}
+library(sbm)
+
+A <- as_adjacency_matrix(g_viajes, sparse = FALSE)   # 1 si hay al menos un viaje
+A <- (A > 0) * 1
+diag(A) <- 0
+c(densidad = round(sum(A) / (nrow(A) * (nrow(A) - 1)), 4))
+
+archivo_sbm <- "sbm_utam_bernoulli.rds"
+cache <- if (file.exists(archivo_sbm)) readRDS(archivo_sbm) else NULL
+if (is.null(cache) || !identical(cache$nodos, rownames(A))) {
+  set.seed(2026)
+  fit_sbm <- estimateSimpleSBM(A, model = "bernoulli", directed = TRUE,
+                               estimOptions = list(plot = FALSE, verbosity = 0,
+                                                   exploreMax = 15))
+  saveRDS(list(fit = fit_sbm, nodos = rownames(A)), archivo_sbm)
+} else {
+  fit_sbm <- cache$fit
+}
+
+K <- fit_sbm$nbBlocks
+c(bloques = K)
+round(fit_sbm$blockProp, 3)
+
+grados$bloque   <- fit_sbm$memberships[match(grados$ZAT, rownames(A))]
+grados$prob_max <- apply(fit_sbm$probMemberships, 1, max)[match(grados$ZAT, rownames(A))]
+summary(grados$prob_max)
+```
+
+```{r sbm-icl, fig.width=6, fig.height=3.5}
+ggplot(fit_sbm$storedModels, aes(nbBlocks, ICL)) +
+  geom_line(colour = paleta[["medio"]]) +
+  geom_point(colour = paleta[["intenso"]], size = 2) +
+  geom_vline(xintercept = K, linetype = "dashed", colour = "grey40") +
+  labs(x = "Número de bloques", y = "ICL", title = "Selección del número de bloques") +
+  theme_minimal()
+```
+
+### Matriz de conexión entre bloques
+
+Cada celda es la **probabilidad** de que una UTAM del bloque de origen (fila) envíe al
+menos un trabajador encuestado a una UTAM del bloque de destino (columna). Los bloques se ordenan por la
+razón entrada / salida: arriba y a la izquierda los más residenciales, abajo y a la
+derecha los que más empleo reciben.
+
+```{r sbm-theta, fig.width=8, fig.height=6.5}
+perfil_sbm <- perfil_grupos(grados$bloque)
+orden_bloques <- perfil_sbm$grupo[order(perfil_sbm$entrada_salida)]
+
+theta <- fit_sbm$connectParam$mean
+dimnames(theta) <- list(1:K, 1:K)
+theta_df <- as.data.frame(as.table(theta)) |>
+  setNames(c("origen", "destino", "prob")) |>
+  mutate(origen  = factor(origen,  levels = rev(orden_bloques)),
+         destino = factor(destino, levels = orden_bloques))
+
+ggplot(theta_df, aes(destino, origen, fill = prob)) +
+  geom_tile(colour = "white") +
+  geom_text(aes(label = ifelse(prob >= 0.05, format(round(prob, 2), decimal.mark = ","), "")),
+            size = 2.6, colour = ifelse(theta_df$prob > max(theta_df$prob) / 2, "white", "grey10")) +
+  scale_fill_gradientn(colours = paleta, trans = "sqrt", name = "Probabilidad\nde arista") +
+  labs(x = "Bloque de destino", y = "Bloque de origen",
+       title = "SBM de Bernoulli: probabilidad de conexión entre bloques") +
+  theme_minimal() + theme(panel.grid = element_blank())
+```
+
+La matriz de adyacencia reordenada por bloques: si el modelo es bueno, se ven
+rectángulos homogéneos.
+
+```{r sbm-datos, fig.width=7, fig.height=7}
+plot(fit_sbm, type = "data")
+```
+
+### ¿El modelo está bien? Bondad de ajuste
+
+No hay una sola prueba. Se revisan cuatro cosas:
+
+1. **El ICL** (gráfico de arriba): debe tener un máximo claro. Si siguiera subiendo hasta
+   el máximo explorado, harían falta más bloques.
+2. **La certeza de la asignación** (`prob_max`): si casi todas las UTAM tienen
+   probabilidad cercana a 1 de estar en su bloque, los bloques están bien definidos.
+3. **La matriz reordenada** (`plot(type = "data")`): deben verse rectángulos de densidad
+   pareja.
+4. **Simular redes con el modelo ajustado y compararlas con la red observada.** Es la
+   prueba más exigente: si el modelo captura la estructura, las redes simuladas se
+   parecen a la real en medidas que el modelo **no** usó para ajustarse (reciprocidad,
+   transitividad, dispersión de los grados). Si la medida observada cae fuera del rango
+   simulado, el modelo no explica esa parte de la red.
+
+```{r sbm-bondad}
+Z <- fit_sbm$memberships
+P <- fit_sbm$connectParam$mean[Z, Z]          # probabilidad de cada arista según el modelo
+diag(P) <- 0
+
+medidas_bin <- function(M) {
+  g <- graph_from_adjacency_matrix(M, mode = "directed")
+  c(densidad      = edge_density(g),
+    reciprocidad  = reciprocity(g),
+    transitividad = transitivity(as_undirected(g, mode = "collapse")),
+    sd_grado_sal  = sd(degree(g, mode = "out")),
+    sd_grado_ent  = sd(degree(g, mode = "in")),
+    max_grado_ent = max(degree(g, mode = "in")))
+}
+
+set.seed(2026)
+n_sim <- 100
+simuladas <- t(replicate(n_sim, {
+  M <- matrix(rbinom(length(P), 1, P), nrow(P))
+  medidas_bin(M)
+}))
+observada <- medidas_bin(A)
+
+data.frame(medida     = names(observada),
+           observada  = round(observada, 3),
+           sim_p2.5   = round(apply(simuladas, 2, quantile, 0.025), 3),
+           sim_media  = round(colMeans(simuladas), 3),
+           sim_p97.5  = round(apply(simuladas, 2, quantile, 0.975), 3)) |>
+  mutate(dentro = ifelse(observada >= sim_p2.5 & observada <= sim_p97.5, "Sí", "No")) |>
+  knitr::kable(row.names = FALSE,
+               col.names = c("Medida", "Observada", "Simulada 2,5%", "Simulada media",
+                             "Simulada 97,5%", "¿Dentro del rango?"))
+```
+
+Grado observado de cada UTAM frente al grado que espera el modelo (la suma de sus
+probabilidades de arista). Si el modelo ajusta bien, los puntos quedan cerca de la
+diagonal:
+
+```{r sbm-bondad-grados, fig.width=10, fig.height=4.5}
+grado_esp <- data.frame(
+  sentido   = rep(c("Grado de salida", "Grado de entrada"), each = nrow(A)),
+  observado = c(rowSums(A), colSums(A)),
+  esperado  = c(rowSums(P), colSums(P)),
+  bloque    = factor(rep(Z, 2)))
+
+ggplot(grado_esp, aes(esperado, observado)) +
+  geom_abline(linetype = "dashed", colour = "grey50") +
+  geom_point(colour = paleta[["intenso"]], alpha = 0.35, size = 1.2) +
+  facet_wrap(~ sentido, scales = "free") +
+  labs(x = "Grado esperado por el SBM", y = "Grado observado",
+       title = "¿Reproduce el SBM el grado de cada UTAM?") +
+  theme_minimal()
+
+grado_esp |> group_by(sentido) |>
+  summarise(correlacion = round(cor(observado, esperado), 3),
+            error_medio_abs = round(mean(abs(observado - esperado)), 1))
+```
+
+**Qué dice la bondad de ajuste.**
+
+- **ICL:** sube rápido hasta 4 bloques y queda casi plano entre 5 y 9; el máximo está en
+  **7**. La estructura gruesa está clara, pero 6 u 8 bloques serían casi
+  igual de buenos.
+- **Asignación:** la mediana de `prob_max` es 0,995; casi todas las UTAM quedan asignadas
+  sin duda.
+- **Densidad y transitividad:** caen dentro del rango simulado. Con una red tan densa, el
+  modelo reproduce bien los triángulos.
+- **Grados:** el modelo reproduce bien el grado de **entrada** (correlación ≈ 0,94) y peor
+  el de **salida** (≈ 0,78). La dispersión de los grados y el grado de entrada máximo
+  (119, frente a un máximo simulado de 115) quedan fuera del rango: el mayor centro de
+  empleo (Chicó Lago) recibe de más UTAM de las que el modelo espera.
+- **Reciprocidad:** la observada (0,378) es mayor que la simulada (≈ 0,34): las UTAM
+  vecinas intercambian trabajadores en los dos sentidos más de lo que dicen los bloques.
+
+**Conclusión:** el SBM de Bernoulli reproduce la densidad y la transitividad, pero sigue sin reproducir la reciprocidad entre zonas cercanas ni los grados
+de los grandes centros de empleo.
+
+### Perfil de los bloques
+
+```{r sbm-perfil}
+knitr::kable(perfil_sbm[match(orden_bloques, perfil_sbm$grupo), ],
+             format.args = list(big.mark = "."),
+             col.names = c("Bloque", "UTAM", "Viajes salida", "Viajes entrada",
+                           "Entrada / salida", "% interno", "% bajo", "% medio", "% alto",
+                           "Principales localidades / municipios"))
+
+# Grado medio de cada bloque y probabilidades del bloque con más empleo
+grados |>
+  group_by(bloque) |>
+  summarise(utam = n(), grado_salida = round(mean(grado_salida)),
+            grado_entrada = round(mean(grado_entrada)), .groups = "drop") |>
+  slice(match(orden_bloques, bloque))
+theta_orden <- fit_sbm$connectParam$mean[orden_bloques, orden_bloques]
+dimnames(theta_orden) <- list(origen = orden_bloques, destino = orden_bloques)
+round(theta_orden, 2)
+```
+
+**Qué encontró el SBM.** El ICL elige **7 bloques**. Se ordenan por la razón
+entrada / salida, y otra vez se separan por **papel** y por **número de conexiones**:
+
+- **Bloques residenciales** (razón < 1: bloques 7, 1, 4 y 3).
+  - El **7** (15 UTAM) es la periferia que casi no recibe: Soacha, Mosquera, Funza,
+    Madrid, Chía, Cajicá y bordes de Suba. Grado de entrada medio 2.
+  - El **1** (32 UTAM) es el gran bloque dormitorio de nivel bajo: Ciudad Bolívar, Usme,
+    Kennedy, Bosa. Envía más de 800.000 viajes y es el más conectado hacia afuera (cada
+    UTAM envía a unas 60 UTAM distintas).
+  - El **4** (15 UTAM, Suba, Usaquén, Engativá) y el **3** (20 UTAM, Kennedy, Puente
+    Aranda, Antonio Nariño) son residenciales que también reciben empleo (razón 0,5 y 0,85).
+- **Bloques de empleo** (razón > 1: bloques 6, 2 y 5).
+  - El **6** (26 UTAM) es el corredor de empleo del norte y el occidente: Suba, Engativá,
+    Fontibón, Usaquén. Recibe el doble de lo que envía.
+  - El **2** (9 UTAM) son centros de empleo intermedios en Teusaquillo, Engativá y
+    Fontibón.
+  - El **5** (6 UTAM) es el núcleo del empleo: Chicó Lago, Chapinero, Barrios Unidos y Los
+    Mártires. Recibe 8 veces lo que envía, cada UTAM recibe de unas 109 UTAM distintas, y
+    su columna de la matriz es la más intensa: casi todas las UTAM de los bloques 1, 3 y 2
+    le envían trabajadores (probabilidad 0,94–0,99).
+
+**El SBM simple sigue agrupando también por grado.** El grado de entrada medio sube casi
+en orden de un bloque a otro (de 2 en el bloque 7 a 109 en el 5). Aun así, los bloques
+son bastante **geográficos** (en los paneles se ve que cada bloque
+ocupa una parte de la ciudad), porque una UTAM ya es un pedazo de ciudad con su propio
+papel.
+
+### Mapas de los bloques
+
+El mapa muestra los bloques; la transparencia es la probabilidad de que la UTAM
+pertenezca a su bloque (más pálido = más dudoso).
+
+```{r sbm-mapa, fig.width=9, fig.height=10}
+p_sbm <- mapa_grupos(grados$bloque, "Bloques del SBM", "Bloque", min_zat = 1,
+                     alpha = grados$prob_max)
+p_sbm
+ggsave(file.path("figuras_latex", "sbm_mapa.png"),
+       p_sbm + labs(title = "SBM de Bernoulli (7 bloques)"),
+       width = 7.5, height = 9, dpi = 300, bg = "white")
+```
+
+Con 7 bloques, un solo mapa se lee mal y lo dominan las UTAM de área grande. Para ver
+**qué es cada bloque**, mejor un panel por bloque, en dos figuras: primero los bloques
+**residenciales** (razón entrada/salida ≤ 1) y luego los de **empleo** (razón > 1), cada
+una ordenada de menor a mayor razón. Cada punto es una UTAM del bloque y su tamaño son los
+viajes que salen más los que llegan (la escala es la misma en las dos figuras):
+
+```{r sbm-paneles}
+etiq_bloque <- perfil_sbm |>
+  mutate(etiqueta = paste0("Bloque ", grupo, " · ", utam, " UTAM · entrada/salida ",
+                           format(entrada_salida, decimal.mark = ","), "\n", principales))
+orden_etiq <- etiq_bloque$etiqueta[match(orden_bloques, etiq_bloque$grupo)]
+
+d_blq <- grados |>
+  mutate(zat_poly = zat_base(ZAT)) |>
+  group_by(zat_poly) |> slice_max(viajes_salida, n = 1, with_ties = FALSE) |> ungroup() |>
+  left_join(etiq_bloque |> dplyr::select(bloque = grupo, etiqueta), by = "bloque")
+pol_blq <- zat |> filter(ZAT %in% d_blq$zat_poly) |>
+  left_join(d_blq |> dplyr::select(ZAT = zat_poly, etiqueta), by = "ZAT") |>
+  mutate(etiqueta = factor(etiqueta, levels = orden_etiq))
+pts_blq <- puntos |> mutate(bloque = grados$bloque[match(ZAT, grados$ZAT)],
+                            viajes = viajes_salida + viajes_entrada) |>
+  left_join(etiq_bloque |> dplyr::select(bloque = grupo, etiqueta), by = "bloque") |>
+  mutate(etiqueta = factor(etiqueta, levels = orden_etiq))
+area_base <- zat |> filter(ZAT %in% d_blq$zat_poly)
+
+max_viajes <- max(pts_blq$viajes, na.rm = TRUE)
+
+mapa_bloques <- function(bloques, titulo) {
+  etiq <- orden_etiq[orden_bloques %in% bloques]
+  ggplot() +
+    geom_sf(data = area_base, fill = "grey93", colour = NA) +
+    geom_sf(data = pol_blq |> filter(etiqueta %in% etiq) |> mutate(etiqueta = factor(etiqueta, levels = etiq)),
+            fill = paleta[["medio_claro"]], colour = NA) +
+    geom_sf(data = localidades, fill = NA, colour = "grey55", linewidth = 0.2) +
+    geom_sf(data = mun_estudio, fill = NA, colour = "grey55", linewidth = 0.2, linetype = "dashed") +
+    geom_sf(data = pts_blq |> filter(etiqueta %in% etiq) |> mutate(etiqueta = factor(etiqueta, levels = etiq)) |> arrange(viajes),
+            aes(size = viajes), shape = 21, fill = paleta[["intenso"]], colour = "white",
+            stroke = 0.2, alpha = 0.85) +
+    facet_wrap(~ etiqueta, ncol = 2) +
+    scale_size_area(max_size = 9, limits = c(0, max_viajes), breaks = function(l) setdiff(pretty(l), 0), name = "Viajes que salen\n+ que llegan",
+                    labels = function(x) format(x, big.mark = ".", scientific = FALSE)) +
+    labs(title = titulo,
+         subtitle = "Cada panel es un bloque. Punto = UTAM del bloque, tamaño = viajes") +
+    encuadre() + theme_void() +
+    theme(strip.text = element_text(size = 11, hjust = 0, margin = margin(b = 4)),
+          plot.title = element_text(size = 15), plot.subtitle = element_text(size = 11),
+          legend.position = "bottom", legend.text = element_text(size = 10))
+}
+
+razon_blq <- perfil_sbm$entrada_salida[match(orden_bloques, perfil_sbm$grupo)]
+bloques_resid  <- orden_bloques[razon_blq <= 1]
+bloques_empleo <- orden_bloques[razon_blq > 1]
+```
+
+```{r sbm-paneles-residenciales, fig.width=10, fig.height=6.5 * ceiling(length(bloques_resid) / 2) + 1.5}
+mapa_bloques(bloques_resid, "Bloques del SBM residenciales (salen más trabajadores de los que llegan)")
+```
+
+```{r sbm-paneles-empleo, fig.width=10, fig.height=6.5 * ceiling(length(bloques_empleo) / 2) + 1.5}
+mapa_bloques(bloques_empleo, "Bloques del SBM de empleo (llegan más trabajadores de los que salen)")
+```
+
+## Louvain frente a SBM
+
+Tabla cruzada (filas: comunidades de Louvain; columnas: bloques del SBM) e índice de Rand
+ajustado (ARI): 1 = las dos particiones son iguales, 0 = no coinciden más que por azar.
+
+```{r louvain-vs-sbm}
+table(Louvain = grados$louvain, SBM = grados$bloque)
+c(ARI_Louvain_SBM        = compare(grados$louvain,      grados$bloque, method = "adjusted.rand"),
+  NMI_Louvain_SBM        = compare(grados$louvain,      grados$bloque, method = "nmi"),
+  ARI_Louvain_dist_SBM   = compare(grados$louvain_dist, grados$bloque, method = "adjusted.rand"),
+  NMI_Louvain_dist_SBM   = compare(grados$louvain_dist, grados$bloque, method = "nmi")) |>
+  round(3)
+```
+
+**Cómo leerlo.** El ARI entre Louvain y el SBM de Bernoulli es bajo (0,15): los dos métodos buscan cosas distintas. Louvain junta las UTAM que
+intercambian viajes entre sí (un mismo mercado laboral), mientras que el SBM junta las
+UTAM que cumplen el mismo papel (por ejemplo, zonas residenciales de distintas
+localidades que envían trabajadores a los mismos centros de empleo). Louvain dice
+**dónde** están los mercados laborales; el SBM dice **qué papel** cumple cada zona.
+
+# Tiempo de viaje al trabajo por UTAM
+
+La encuesta registra la **duración de cada viaje en minutos** (`duracion_min`, la que
+reporta la persona, de puerta a puerta). Con los factores de expansión se calcula, para
+cada UTAM:
+
+- el **promedio ponderado**: cada viaje pesa lo que su factor de expansión, es decir,
+  cuántos viajes de la población representa;
+- la **mediana ponderada**: el tiempo que deja a la mitad de los viajes expandidos por
+  debajo y a la otra mitad por encima. Es menos sensible a los pocos viajes muy largos.
+
+Se calcula de dos formas: por **UTAM de origen** (cuánto tardan en llegar al trabajo
+quienes viven ahí) y por **UTAM de destino** (cuánto tardan quienes trabajan ahí). Se
+incluyen todos los viajes al trabajo del área de estudio, también los que no salen de la
+UTAM. Las UTAM con menos de 5 viajes encuestados quedan en gris: con tan pocos datos el
+promedio y la mediana no son confiables.
+
+```{r tiempo-zat}
+mediana_pond <- function(x, w) {
+  o <- order(x); x <- x[o]; w <- w[o]
+  x[which(cumsum(w) / sum(w) >= 0.5)[1]]
+}
+
+resumen_tiempo <- function(datos) {
+  datos |>
+    filter(!is.na(duracion_min), !is.na(fexp_vj)) |>
+    summarise(encuestados   = n(),
+              viajes        = sum(fexp_vj),
+              tiempo_medio  = weighted.mean(duracion_min, fexp_vj),
+              tiempo_mediana = mediana_pond(duracion_min, fexp_vj),
+              .groups = "drop")
+}
+
+# Todo el área de estudio
+resumen_tiempo(trabajo) |> mutate(across(where(is.numeric), \(x) round(x, 1)))
+
+min_encuestados <- 5
+tiempo_origen  <- trabajo |> group_by(ZAT = zat_ori_base) |> resumen_tiempo()
+tiempo_destino <- trabajo |> group_by(ZAT = zat_des)      |> resumen_tiempo()
+
+c(utam_origen  = sum(tiempo_origen$encuestados  >= min_encuestados),
+  utam_destino = sum(tiempo_destino$encuestados >= min_encuestados))
+```
+
+Por nivel socioeconómico del hogar y por modo, para tener una referencia:
+
+```{r tiempo-grupos}
+bind_rows(
+  trabajo |> group_by(grupo = grupo) |> resumen_tiempo() |> mutate(tipo = "Estrato del hogar"),
+  trabajo |> group_by(grupo = modo_tte) |> resumen_tiempo() |> mutate(tipo = "Modo")) |>
+  filter(!is.na(grupo)) |>
+  transmute(tipo, grupo, encuestados, viajes = round(viajes),
+            tiempo_medio = round(tiempo_medio, 1), tiempo_mediana) |>
+  knitr::kable(format.args = list(big.mark = "."),
+               col.names = c("", "Grupo", "Encuestados", "Viajes", "Promedio (min)",
+                             "Mediana (min)"))
+```
+
+Cuidado: la duración la reporta la persona y casi siempre la redondea (30, 45, 60, 90,
+120 minutos). Por eso las medianas caen en esos valores redondos.
+
+Mapas. Los cortes son fijos (cada 15 minutos) y son los mismos en todos los mapas, para
+que los colores se puedan comparar: más intenso = viajes más largos.
+
+```{r tiempo-mapas-fun}
+cortes_t <- c(0, 30, 45, 60, 75, 90, Inf)
+etiq_t   <- c("< 30", "30 – 45", "45 – 60", "60 – 75", "75 – 90", "> 90")
+
+mapa_tiempo <- function(tabla, var, titulo, solo_bogota = FALSE) {
+  pol <- zat |>
+    filter(ZAT %in% zat_estudio, !solo_bogota | NOMMun == "Bogotá") |>
+    left_join(tabla, by = "ZAT") |>
+    mutate(clase = ifelse(!is.na(encuestados) & encuestados >= min_encuestados,
+                          as.character(cut(.data[[var]], cortes_t, labels = etiq_t)),
+                          "Menos de 5 viajes"),
+           clase = factor(clase, levels = c(etiq_t, "Menos de 5 viajes")))
+  ggplot() +
+    capa_fondo() +
+    geom_sf(data = pol, aes(fill = clase), colour = "white", linewidth = 0.05) +
+    capa_limites() + capa_nombres() +
+    scale_fill_manual(values = c(setNames(rampa(length(etiq_t)), etiq_t),
+                                 "Menos de 5 viajes" = "grey88"),
+                      drop = FALSE, name = "Minutos") +
+    labs(title = titulo) + encuadre() + theme_void()
+}
+```
+
+### Por UTAM de origen: dónde viven
+
+```{r tiempo-mapa-origen, fig.width=14, fig.height=8}
+gridExtra::grid.arrange(
+  mapa_tiempo(tiempo_origen, "tiempo_medio",   "Tiempo promedio al trabajo (origen)"),
+  mapa_tiempo(tiempo_origen, "tiempo_mediana", "Tiempo mediano al trabajo (origen)"),
+  ncol = 2)
+```
+
+### Por UTAM de destino: dónde trabajan
+
+Solo Bogotá: los viajes del análisis siempre terminan en Bogotá, así que los municipios
+no son destino.
+
+```{r tiempo-mapa-destino, fig.width=14, fig.height=8}
+gridExtra::grid.arrange(
+  mapa_tiempo(tiempo_destino, "tiempo_medio",   "Tiempo promedio al trabajo (destino)", TRUE),
+  mapa_tiempo(tiempo_destino, "tiempo_mediana", "Tiempo mediano al trabajo (destino)", TRUE),
+  ncol = 2)
+```
+
+Las 10 UTAM de origen con viajes más largos (con al menos 5 viajes encuestados):
+
+```{r tiempo-top}
+tiempo_origen |>
+  filter(encuestados >= min_encuestados) |>
+  left_join(trabajo |>
+              mutate(lugar = ifelse(nom_mun_ori == "Bogotá", localidad_ori, nom_mun_ori)) |>
+              distinct(ZAT = zat_ori_base, lugar) |> distinct(ZAT, .keep_all = TRUE),
+            by = "ZAT") |>
+  arrange(desc(tiempo_mediana)) |>
+  head(10) |>
+  transmute(ZAT, lugar, encuestados, viajes = round(viajes),
+            tiempo_medio = round(tiempo_medio, 1), tiempo_mediana)
+```
+
+## Matrices W y dependencia del tiempo de viaje
+
+Para una regresión espacial hace falta una matriz **W** que diga quién es "vecino" de
+quién. W es cuadrada, de **n × n**, donde n es el número de UTAM de la regresión: aquí,
+las UTAM de origen con al menos 5 viajes encuestados, en el mismo orden que el tiempo de
+viaje (y). Se comparan seis definiciones de vecino: cuatro **geográficas** y dos a partir
+de la **red de viajes**:
+
+| W | Vecino = | Peso |
+|---|---|---|
+| **kNN 6** (geográfica) | las 6 UTAM más cercanas (simetrizada) | 1 |
+| **kNN 4** | las 4 UTAM más cercanas (simetrizada) | 1 |
+| **Queen** | UTAM que comparten un borde o al menos un punto (una esquina) | 1 |
+| **Rook** | UTAM que comparten un tramo de borde (no basta una esquina) | 1 |
+| **Flujos** | UTAM conectadas por viajes en cualquier sentido | viajes de i a j + de j a i |
+| **Red de distancias** | UTAM conectadas por viajes en cualquier sentido | 1 / km |
+
+- **kNN** da a todas las UTAM casi el mismo número de vecinos, aunque estén aisladas.
+- **Queen y rook** usan los polígonos: una UTAM grande tiene muchas vecinas y una pequeña,
+  pocas. Las que no tocan a ninguna otra (municipios separados de Bogotá) quedarían sin
+  vecinos; a esas "islas" se les asigna como vecina la UTAM más cercana, para que todas
+  entren en los modelos.
+- Queen y rook difieren solo en las UTAM que se tocan en una esquina. Con las UTAM pasa
+  seguido: 59 de las 123 tienen vecinas distintas con una y con la otra.
+
+Todas se **estandarizan por filas** (cada fila suma 1), así que **Wy** es el promedio
+ponderado del tiempo de viaje de los vecinos de cada UTAM.
+
+```{r w-matrices}
+library(spdep)
+library(spatialreg)
+
+# Unidades de la regresión: UTAM de origen (UTAM original) con tiempo confiable
+datos_w <- tiempo_origen |>
+  filter(encuestados >= min_encuestados) |>
+  arrange(ZAT)
+ids <- datos_w$ZAT
+n_w <- length(ids)
+
+# Covariables por UTAM de origen, ponderadas con el factor de expansión
+dist_km <- function(o, d) sqrt((coord[o, "X"] - coord[d, "X"])^2 +
+                               (coord[o, "Y"] - coord[d, "Y"])^2) / 1000
+covariables <- trabajo |>
+  filter(zat_ori_base %in% ids) |>
+  mutate(km = dist_km(zat_ori_base, zat_des)) |>
+  group_by(ZAT = zat_ori_base) |>
+  summarise(km_medio  = weighted.mean(km, fexp_vj),
+            pct_tp    = 100 * weighted.mean(modo_tte %in% "Transporte público", fexp_vj),
+            pct_bajo  = 100 * weighted.mean(estra_hg %in% c("1", "2"), fexp_vj),
+            municipio = first(nom_mun_ori) != "Bogotá",
+            .groups = "drop")
+datos_w <- datos_w |> left_join(covariables, by = "ZAT")
+
+# 1. Geográficas por distancia: 6 y 4 vecinos más cercanos (simetrizadas)
+nb_geo <- knn2nb(knearneigh(coord[ids, c("X", "Y")], k = 6), row.names = ids) |>
+  make.sym.nb()
+W_geo <- nb2listw(nb_geo, style = "W")
+nb_k4 <- knn2nb(knearneigh(coord[ids, c("X", "Y")], k = 4), row.names = ids) |>
+  make.sym.nb()
+W_k4 <- nb2listw(nb_k4, style = "W")
+
+# 2. Geográficas por contigüidad: queen y rook sobre los polígonos de las UTAM
+pol_w <- zat[match(ids, zat$ZAT), ]
+vecina_cercana <- knearneigh(coord[ids, c("X", "Y")], k = 1)$nn[, 1]
+unir_islas <- function(nb) {                 # cada isla se une con la UTAM más cercana
+  for (i in which(card(nb) == 0)) {
+    j <- vecina_cercana[i]
+    nb[[i]] <- j
+    nb[[j]] <- sort(unique(c(setdiff(nb[[j]], 0L), i)))
+  }
+  nb
+}
+nb_queen <- poly2nb(pol_w, queen = TRUE,  row.names = ids)
+nb_rook  <- poly2nb(pol_w, queen = FALSE, row.names = ids)
+islas <- ids[card(nb_queen) == 0]
+islas                                        # UTAM sin vecinas por contigüidad
+nb_queen <- unir_islas(nb_queen)
+nb_rook  <- unir_islas(nb_rook)
+W_queen <- nb2listw(nb_queen, style = "W")
+W_rook  <- nb2listw(nb_rook,  style = "W")
+
+# ¿Cuántas UTAM tienen vecinas distintas con queen y con rook?
+sum(sapply(seq_len(n_w), function(i) !identical(nb_queen[[i]], nb_rook[[i]])))
+
+# 3. De la red: a partir de los pares con viajes entre UTAM de la regresión
+pares <- od |>
+  mutate(o = zat_base(zat_ori)) |>
+  filter(o %in% ids, zat_des %in% ids, o != zat_des) |>
+  group_by(o, d = zat_des) |>
+  summarise(viajes = sum(viajes), km = first(km), .groups = "drop")
+
+M_flujos <- matrix(0, n_w, n_w, dimnames = list(ids, ids))
+M_flujos[cbind(pares$o, pares$d)] <- pares$viajes
+M_flujos <- M_flujos + t(M_flujos)                  # simétrica: viajes en los dos sentidos
+
+M_km <- matrix(0, n_w, n_w, dimnames = list(ids, ids))
+M_km[cbind(pares$o, pares$d)] <- 1 / pares$km
+M_km <- pmax(M_km, t(M_km))                         # simétrica: 1/km si hay viajes en algún sentido
+
+W_flujos <- mat2listw(M_flujos, style = "W", zero.policy = TRUE)
+W_km     <- mat2listw(M_km,     style = "W", zero.policy = TRUE)
+
+# 4. Geográfica de distancia inversa: todas las parejas de UTAM, peso 1/km
+D_geo <- as.matrix(dist(coord[ids, c("X", "Y")])) / 1000
+M_inv <- 1 / D_geo; diag(M_inv) <- 0
+W_inv <- mat2listw(M_inv, style = "W", row.names = ids)
+
+# 5. De los grupos de la red: vecinas = UTAM del mismo grupo (comunidad o bloque)
+w_grupo <- function(col) {
+  g <- grados[[col]][match(ids, grados$ZAT)]
+  M <- outer(g, g, "==") * 1
+  diag(M) <- 0
+  mat2listw(M, style = "W", row.names = ids, zero.policy = TRUE)
+}
+W_louv   <- w_grupo("louvain")
+W_louv_d <- w_grupo("louvain_dist")
+W_sbm    <- w_grupo("bloque")
+
+lista_w <- list("kNN 6" = W_geo, "kNN 4" = W_k4, "Queen" = W_queen, "Rook" = W_rook,
+                "Distancia inversa" = W_inv,
+                "Flujos" = W_flujos, "Red de distancias (1/km)" = W_km,
+                "Louvain (viajes)" = W_louv, "Louvain (distancias)" = W_louv_d,
+                "SBM" = W_sbm)
+
+# Cuántos vecinos tiene cada UTAM con cada W
+data.frame(
+  W = names(lista_w),
+  n = n_w,
+  vecinos_medio = sapply(lista_w, function(w) round(mean(card(w$neighbours)), 1)),
+  sin_vecinos   = sapply(lista_w, function(w) sum(card(w$neighbours) == 0)),
+  row.names = NULL)
+
+# Parte de los viajes de estas UTAM que queda dentro de W (el resto va a UTAM fuera de la regresión)
+round(100 * sum(pares$viajes) /
+        sum(od$viajes[zat_base(od$zat_ori) %in% ids & zat_base(od$zat_ori) != od$zat_des]), 1)
+```
+
+```{r w-grafos, fig.width=15, fig.height=16}
+# Cómo se ve cada W: líneas entre los centroides de las UTAM vecinas (W geográficas y de
+# la red) o UTAM del mismo color (W de grupos: todas las del mismo grupo son vecinas)
+segmentos_nb <- function(nb) {
+  do.call(rbind, lapply(seq_along(nb), function(i) {
+    j <- nb[[i]]; j <- j[j > i]
+    if (length(j) == 0) return(NULL)
+    data.frame(x = coord[ids[i], "X"], y = coord[ids[i], "Y"],
+               xend = coord[ids[j], "X"], yend = coord[ids[j], "Y"], peso = 1)
+  }))
+}
+segmentos_mat <- function(M) {
+  ij <- which(upper.tri(M) & M > 0, arr.ind = TRUE)
+  data.frame(x = coord[ids[ij[, 1]], "X"], y = coord[ids[ij[, 1]], "Y"],
+             xend = coord[ids[ij[, 2]], "X"], yend = coord[ids[ij[, 2]], "Y"],
+             peso = M[ij] / max(M[ij]))
+}
+mapa_w <- function(seg, titulo, alfa = 0.6, ancho = 0.35) {
+  pol <- zat |> filter(ZAT %in% zat_base(ids))
+  ggplot() +
+    capa_fondo() +
+    geom_sf(data = pol, fill = paleta[["claro"]], colour = "white", linewidth = 0.1) +
+    geom_segment(data = seg, aes(x = x, y = y, xend = xend, yend = yend, alpha = peso),
+                 colour = paleta[["intenso"]], linewidth = ancho) +
+    geom_point(data = data.frame(coord[ids, c("X", "Y")]), aes(X, Y),
+               colour = paleta[["intenso"]], size = 0.5) +
+    scale_alpha_continuous(range = c(0.04, alfa), guide = "none") +
+    labs(title = titulo) + encuadre() + theme_void()
+}
+paneles_w <- list(
+  mapa_w(segmentos_nb(nb_geo),   "kNN 6"),
+  mapa_w(segmentos_nb(nb_k4),    "kNN 4"),
+  mapa_w(segmentos_nb(nb_queen), "Queen"),
+  mapa_w(segmentos_nb(nb_rook),  "Rook"),
+  mapa_w(segmentos_mat(M_inv),   "Distancia inversa (todas; opacidad = 1/km)", alfa = 0.5, ancho = 0.2),
+  mapa_w(segmentos_mat(M_km),    "Flujos y red de distancias (pares con viajes)", alfa = 0.5, ancho = 0.2),
+  mapa_grupos(grados$louvain,      "Louvain: red de viajes",  "Comunidad"),
+  mapa_grupos(grados$louvain_dist, "Louvain: red de distancias", "Comunidad"),
+  mapa_grupos(grados$bloque,       "SBM", "Bloque"))
+grafos_w <- gridExtra::arrangeGrob(grobs = paneles_w, ncol = 3)
+grid::grid.draw(grafos_w)
+ggsave(file.path("figuras_latex", "w_grafos.png"), grafos_w,
+       width = 15, height = 17, dpi = 250, bg = "white")
+```
+
+**Cuidado con las W de la red.** W solo puede tener las UTAM que están en la regresión.
+Los viajes hacia UTAM que quedaron fuera (por ejemplo, zonas de empleo con menos de 5
+residentes encuestados) no entran en W: el porcentaje de arriba dice cuántos de los
+viajes sí quedan: todos (100%), porque todas las UTAM del área de estudio tienen al
+menos 5 viajes encuestados.
+
+### I de Moran: ¿el tiempo de una UTAM se parece al de sus vecinas?
+
+La **I de Moran** va de −1 a 1: positiva si las UTAM con viajes largos tienen vecinas
+con viajes largos, cercana a 0 si no hay relación. Se calcula con cada W para el tiempo
+promedio de viaje de los residentes.
+
+```{r w-moran}
+moran_w <- lapply(lista_w, function(w)
+  moran.test(datos_w$tiempo_medio, w, zero.policy = TRUE))
+
+data.frame(W = names(moran_w),
+           I_Moran  = sapply(moran_w, function(m) round(m$estimate[["Moran I statistic"]], 3)),
+           esperado = sapply(moran_w, function(m) round(m$estimate[["Expectation"]], 4)),
+           p_valor  = sapply(moran_w, function(m) signif(m$p.value, 3)),
+           row.names = NULL)
+```
+
+### Modelo de rezago espacial con cada W
+
+Primero una regresión lineal (MCO) del tiempo promedio de viaje con covariables de la
+UTAM: km promedio del viaje, % en transporte público, % de hogares de nivel bajo y si es un
+municipio. Luego el **modelo de rezago espacial** (SAR): $y = \rho W y + X\beta +
+\varepsilon$. **ρ** mide cuánto depende el tiempo de una UTAM del de sus vecinas, después de
+controlar por las covariables. El modelo con **menor AIC** es el que mejor ajusta.
+
+```{r w-modelos}
+formula_t <- tiempo_medio ~ km_medio + pct_tp + pct_bajo + municipio
+mco <- lm(formula_t, data = datos_w)
+summary(mco)
+
+# ¿Queda dependencia en los residuos de MCO?
+sapply(lista_w, function(w)
+  signif(lm.morantest(mco, w, zero.policy = TRUE)$p.value, 3))
+
+sar <- lapply(lista_w, function(w)
+  lagsarlm(formula_t, data = datos_w, listw = w, zero.policy = TRUE))
+
+# Modelo de error espacial (SEM): y = X beta + u, u = lambda W u + e
+sem <- lapply(lista_w, function(w)
+  errorsarlm(formula_t, data = datos_w, listw = w, zero.policy = TRUE))
+
+data.frame(
+  W         = c("MCO (sin W)", names(sar)),
+  rho_SAR   = c(NA, sapply(sar, function(m) round(m$rho, 3))),
+  p_rho     = c(NA, sapply(sar, function(m) signif(summary(m)$LR1$p.value, 3))),
+  AIC_SAR   = round(c(AIC(mco), sapply(sar, AIC)), 1),
+  lambda_SEM = c(NA, sapply(sem, function(m) round(m$lambda, 3))),
+  p_lambda  = c(NA, sapply(sem, function(m) signif(summary(m)$LR1$p.value, 3))),
+  AIC_SEM   = round(c(AIC(mco), sapply(sem, AIC)), 1),
+  row.names = NULL)
+
+# Coeficientes de cada modelo con cada W (estimación y error estándar)
+coefs_modelo <- function(m, tipo) {
+  cf <- summary(m)$Coef
+  par <- if (tipo == "SAR") c(m$rho, m$rho.se) else c(m$lambda, m$lambda.se)
+  c(round(cf[, 1], 3), parametro = round(par[1], 3),
+    setNames(round(cf[, 2], 3), paste0("ee_", rownames(cf))), ee_parametro = round(par[2], 3))
+}
+cat("MCO\n"); print(round(summary(mco)$coefficients[, 1:2], 3))
+cat("SAR (parametro = rho)\n")
+print(t(sapply(sar, coefs_modelo, tipo = "SAR")))
+cat("SEM (parametro = lambda)\n")
+print(t(sapply(sem, coefs_modelo, tipo = "SEM")))
+
+# Impactos del SAR: directo (en la propia UTAM), indirecto (derrame a las demás) y total
+mejor_sar <- names(which.min(sapply(sar, AIC)))
+mejor_sar
+set.seed(2026)
+imp <- impacts(sar[[mejor_sar]], listw = lista_w[[mejor_sar]], R = 1000)
+summary(imp, zstats = TRUE, short = TRUE)
+set.seed(2026)
+imp_k4 <- impacts(sar[["kNN 4"]], listw = lista_w[["kNN 4"]], R = 1000)
+summary(imp_k4, zstats = TRUE, short = TRUE)
+
+# Coeficientes del SEM con el menor AIC
+mejor_sem <- names(which.min(sapply(sem, AIC)))
+mejor_sem
+round(summary(sem[[mejor_sem]])$Coef, 3)
+```
+
+**Qué dicen los resultados.**
+
+- **W geográficas:** la I de Moran es alta y muy significativa con las cuatro: 0,56
+  (kNN 6), 0,61 (kNN 4), 0,69 (queen) y 0,71 (rook). Las UTAM con viajes largos están
+  rodeadas de UTAM con viajes largos (el sur, el occidente, los municipios), y lo mismo
+  con los viajes cortos (Chapinero, Teusaquillo, Usaquén). Entre más cercanas son
+  las vecinas, más alta la I: con contigüidad solo cuentan las que se tocan, que son las
+  más parecidas.
+- **W de flujos:** la I de Moran es ≈ 0 (un poco negativa) y no significativa: la red de viajes conecta zonas **distintas**, la periferia (viajes largos) con
+  los centros de empleo (viajes cortos). Los "vecinos por viajes" no se parecen en tiempo
+  de viaje, sino que se complementan.
+- **W de distancia inversa (geográfica, todas las UTAM):** I de Moran 0,17, significativa
+  pero menor que con kNN o contigüidad: al dar peso a todas las UTAM, se diluyen las vecinas.
+- **W de la red de distancias (1/km):** I de Moran pequeña (≈ 0,07) pero significativa.
+- **W de grupos (misma comunidad o bloque):** solo la del SBM tiene una I alta (0,59):
+  los bloques agrupan UTAM con el mismo papel, y el papel va con el tiempo de viaje. Las
+  de Louvain dan I bajas (0,05 y 0,11).
+- **El modelo de MCO** explica mucho (R² ≈ 0,86). Cada km adicional suma
+  unos 2,8 minutos, cada punto de % en transporte público unos 0,3 minutos, cada punto de
+  % de hogares de nivel bajo unos 0,06 minutos, y ser un municipio unos 11 minutos.
+- **En el SAR, ρ no es significativo con ninguna de las diez W** (entre 0,06 y 0,37,
+  con p de 0,12 a 0,51), y el AIC casi no cambia frente a MCO (817,7 a 819,8, frente a
+  818,2). Las covariables ya recogen la dependencia del tiempo de las vecinas.
+- **En el SEM, λ es significativo con todas las W salvo la del SBM** (0,42 a 0,84) y el AIC baja de 818,2
+  a 803--815. El mejor es kNN 4 (AIC 803,4), seguido de rook y queen. La dependencia que
+  queda está en el **error**: factores no medidos compartidos por UTAM cercanas (vías,
+  acceso a troncales), no un contagio del tiempo de las vecinas. Con el SEM los km pesan
+  un poco más (3,4 minutos por km), el % de transporte público igual (0,3) y el efecto de
+  ser municipio deja de ser significativo: lo absorbe el error espacial.
+
+## Regresión del tiempo de viaje: la persona y la zona
+
+El modelo SAR de arriba trabaja con **zonas**: sirve para ver si el tiempo de viaje de
+una UTAM depende del de sus vecinas, pero no para hablar de **personas** (eso sería la
+*falacia ecológica*: concluir sobre individuos a partir de promedios de zonas). Para la
+pregunta "¿cuánto más tarda quien usa transporte público, comparado con alguien de su
+mismo estrato que viaja la misma distancia?" se usan los viajes uno por uno.
+
+### Modelo por viaje
+
+Cada fila es un viaje al trabajo; el modo y el nivel del hogar entran como **dummies**:
+
+$$\text{tiempo}_i = \beta_0 + \beta\,\text{modo}_i + \gamma\,\text{nivel}_i + \delta\,\text{km}_i + \varepsilon_i$$
+
+- **Referencias:** modo = **auto**, nivel = **medio (3-4)**. Cada coeficiente es la
+  diferencia en minutos frente a la referencia, **con todo lo demás igual**.
+- **Controlar por nivel** es comparar dentro de cada nivel: el coeficiente del modo ya no
+  mezcla el hecho de que los usuarios del transporte público son sobre todo de nivel bajo
+  y viven más lejos.
+- Se pondera con el factor de expansión. Los errores estándar se agrupan por UTAM de
+  origen (*cluster*), porque los viajes de una misma UTAM no son independientes.
+
+```{r reg-viaje}
+library(sandwich)
+library(lmtest)
+
+viajes_modelo <- trabajo |>
+  filter(!is.na(modo_tte), !is.na(grupo), !is.na(duracion_min), !is.na(fexp_vj)) |>
+  mutate(km    = dist_km(zat_ori_base, zat_des),
+         modo  = relevel(factor(modo_tte), ref = "Auto"),
+         nivel = relevel(factor(grupo),    ref = "Medio (3-4)"),
+         peso  = fexp_vj / mean(fexp_vj))          # pesos normalizados (media 1)
+nrow(viajes_modelo)
+
+# Comparación sin controlar: transporte público frente a auto
+viajes_modelo |>
+  filter(modo %in% c("Auto", "Transporte público")) |>
+  group_by(nivel, modo) |>
+  summarise(tiempo = round(weighted.mean(duracion_min, fexp_vj), 1), .groups = "drop") |>
+  tidyr::pivot_wider(names_from = modo, values_from = tiempo) |>
+  mutate(diferencia = `Transporte público` - Auto)
+
+m_viaje <- lm(duracion_min ~ modo + nivel + km, data = viajes_modelo, weights = peso)
+coeftest(m_viaje, vcov = vcovCL(m_viaje, cluster = ~ zat_ori_base))
+c(R2 = round(summary(m_viaje)$r.squared, 3))
+```
+
+**¿El castigo del transporte público es igual en todos los niveles?** Se agrega la
+interacción modo × nivel, que deja a cada nivel tener su propia diferencia entre modos:
+
+```{r reg-viaje-interaccion}
+m_inter <- lm(duracion_min ~ modo * nivel + km, data = viajes_modelo, weights = peso)
+anova(m_viaje, m_inter)        # ¿la interacción mejora el modelo?
+
+# Minutos de más del transporte público frente al auto, en cada estrato (a igual distancia)
+b <- coef(m_inter)
+V <- vcovCL(m_inter, cluster = ~ zat_ori_base)
+efecto_tp <- lapply(levels(viajes_modelo$nivel), function(l) {
+  terminos <- c("modoTransporte público",
+                if (l != "Medio (3-4)") paste0("modoTransporte público:nivel", l))
+  est <- sum(b[terminos]); ee <- sqrt(sum(V[terminos, terminos]))
+  data.frame(nivel = l, minutos = round(est, 1),
+             ic_inf = round(est - 1.96 * ee, 1), ic_sup = round(est + 1.96 * ee, 1))
+})
+do.call(rbind, efecto_tp)
+```
+
+### Modelo de dos niveles: la persona dentro de su zona
+
+Los viajes están **dentro** de UTAM. El modelo de dos niveles usa al mismo tiempo las
+características de la persona (nivel 1) y las de su UTAM (nivel 2):
+
+$$\text{tiempo}_{ij} = \underbrace{\beta_1\,\text{modo}_{ij} + \beta_2\,\text{nivel}_{ij} + \beta_3\,\text{km}_{ij}}_{\text{persona } i} + \underbrace{\beta_4\,\%\text{TP}_j + \theta\,(W\,\overline{\text{tiempo}})_j}_{\text{su UTAM } j} + u_j + \varepsilon_{ij}$$
+
+- **β₁ (efecto individual):** cuánto más tarda quien usa transporte público frente a
+  alguien de su misma UTAM que va en auto.
+- **β₄ (efecto de contexto):** si vivir en una UTAM donde mucha gente usa transporte
+  público suma minutos, aunque uno vaya en otro modo (congestión, peores vías).
+- **θ (efecto espacial):** el tiempo promedio de las UTAM vecinas, calculado con la **W
+  geográfica** ($W\,\overline{\text{tiempo}}$). Por aquí entra W: si vivir rodeado de zonas
+  con viajes largos suma minutos, con todo lo demás igual.
+- **u_j:** efecto propio de cada UTAM, lo que comparten todos sus residentes y no está en
+  las variables. Hace que los viajes de una misma UTAM no se traten como independientes.
+
+Se usan los viajes de las UTAM de origen que están en W (al menos 5 viajes encuestados).
+
+```{r reg-dos-niveles}
+library(lme4)
+
+contexto_zat <- datos_w |>
+  transmute(zat_ori_base = ZAT,
+            pct_tp_zat   = pct_tp,
+            w_tiempo     = lag.listw(W_geo, tiempo_medio))   # tiempo promedio de las vecinas
+
+viajes_2n <- viajes_modelo |>
+  inner_join(contexto_zat, by = "zat_ori_base")
+c(viajes = nrow(viajes_2n), utam = n_distinct(viajes_2n$zat_ori_base))
+
+# Modelo vacío: ¿qué parte de la variación del tiempo está entre UTAM?
+m_nulo <- lmer(duracion_min ~ 1 + (1 | zat_ori_base), data = viajes_2n, weights = peso)
+vc <- as.data.frame(VarCorr(m_nulo))
+c(ICC = round(vc$vcov[1] / sum(vc$vcov), 3))
+
+m_2n <- lmer(duracion_min ~ modo + nivel + km +                 # nivel 1: la persona
+               pct_tp_zat + w_tiempo +                        # nivel 2: su UTAM
+               (1 | zat_ori_base),
+             data = viajes_2n, weights = peso)
+
+fijos <- summary(m_2n)$coefficients
+data.frame(variable = rownames(fijos),
+           coef  = round(fijos[, "Estimate"], 2),
+           ee    = round(fijos[, "Std. Error"], 2),
+           t     = round(fijos[, "t value"], 1),
+           p_aprox = signif(2 * pnorm(-abs(fijos[, "t value"])), 2),
+           row.names = NULL)
+
+vc2 <- as.data.frame(VarCorr(m_2n))
+c(var_entre_zat_nulo = round(vc$vcov[1], 1), var_entre_zat_modelo = round(vc2$vcov[1], 1),
+  pct_explicada = round(100 * (1 - vc2$vcov[1] / vc$vcov[1]), 1))
+```
+
+El **ICC** (correlación intraclase) del modelo vacío dice qué parte de la variación del
+tiempo de viaje se debe a la UTAM donde se vive; el resto es diferencia entre personas de
+una misma UTAM. La última línea dice cuánto de esa variación entre UTAM explican las
+variables del modelo. Las *p* son aproximadas (normal), porque `lme4` no las calcula.
+
+(El ser de un municipio ya entra en el nivel 1, con la categoría "Municipio" del nivel
+del hogar, así que no se repite en el nivel 2.)
+
+**¿Cambia el resultado con otra W?** El modelo de arriba usa la W kNN 6. Se vuelve a
+ajustar con cada una de las W (con máxima verosimilitud, para comparar el AIC):
+
+```{r reg-dos-niveles-w}
+comparar_w_2n <- lapply(names(lista_w), function(nombre) {
+  ctx <- datos_w |>
+    transmute(zat_ori_base = ZAT, pct_tp_zat = pct_tp,
+              w_tiempo = lag.listw(lista_w[[nombre]], tiempo_medio, zero.policy = TRUE))
+  d <- viajes_modelo |> inner_join(ctx, by = "zat_ori_base")
+  m <- lmer(duracion_min ~ modo + nivel + km + pct_tp_zat + w_tiempo + (1 | zat_ori_base),
+            data = d, weights = peso, REML = FALSE)
+  cf <- summary(m)$coefficients
+  data.frame(W = nombre,
+             coef_W  = round(cf["w_tiempo", "Estimate"], 3),
+             ee_W    = round(cf["w_tiempo", "Std. Error"], 3),
+             p_W     = signif(2 * pnorm(-abs(cf["w_tiempo", "t value"])), 2),
+             coef_pct_tp = round(cf["pct_tp_zat", "Estimate"], 3),
+             coef_TP = round(cf["modoTransporte público", "Estimate"], 2),
+             AIC     = round(AIC(m), 1))
+})
+do.call(rbind, comparar_w_2n)
+```
+
+**Cómo leerlo.** Con las cuatro W geográficas el resultado es el mismo: el coeficiente de
+W está entre 0,12 y 0,14 y es significativo (p entre 0,01 y 0,03); queen es la de menor
+AIC, pero las diferencias son de 1 o 2 puntos, es decir, ninguna. Con la W de **flujos**
+el coeficiente es negativo y no significativo: el tiempo de las UTAM con las que se
+intercambian trabajadores no dice nada. Con la W de la **red de distancias** sale
+significativo (0,31), pero con un error estándar casi tres veces mayor. El efecto del
+transporte público (≈ 17 minutos) y el del % de transporte público de la UTAM (≈ 0,1) no
+cambian con ninguna W.
+
+### ¿Agregan valor los grupos de la red?
+
+Las comunidades de Louvain y los bloques del SBM de Bernoulli resumen la
+estructura de la red de viajes. Si esa estructura dice algo sobre el tiempo de viaje que
+no esté ya en el modo, el nivel, la distancia y la W geográfica, agregar el grupo de la UTAM
+de **origen** y el de la UTAM de **destino** al modelo de dos niveles debería mejorarlo.
+Se comparan con máxima verosimilitud (no REML), para que el AIC y el BIC sean
+comparables. Para cada grupo, la referencia es el más grande.
+
+```{r reg-grupos-red}
+grupo_de <- function(col, nodo) {
+  g <- factor(grados[[col]][match(nodo, grados$ZAT)])
+  relevel(g, ref = names(which.max(table(g))))
+}
+viajes_2n <- viajes_2n |>
+  mutate(sbm_ori = grupo_de("bloque",  zat_ori), sbm_des = grupo_de("bloque",  zat_des),
+         lv_ori  = grupo_de("louvain", zat_ori), lv_des  = grupo_de("louvain", zat_des))
+
+f_base <- duracion_min ~ modo + nivel + km + pct_tp_zat + w_tiempo + (1 | zat_ori_base)
+formulas_grupos <- list(
+  "Sin grupos"                  = f_base,
+  "+ SBM (origen y destino)"    = update(f_base, . ~ . + sbm_ori + sbm_des),
+  "+ Louvain (origen y destino)"= update(f_base, . ~ . + lv_ori + lv_des))
+
+do.call(rbind, lapply(names(formulas_grupos), function(n) {
+  m  <- lmer(formulas_grupos[[n]], data = viajes_2n, weights = peso, REML = FALSE)
+  vz <- as.data.frame(VarCorr(m))$vcov
+  fx <- fixef(m)
+  data.frame(modelo = n, parametros = attr(logLik(m), "df"),
+             AIC = round(AIC(m), 1), BIC = round(BIC(m), 1),
+             var_entre_zat = round(vz[1], 1),
+             coef_TP = round(fx[["modoTransporte público"]], 2),
+             coef_W  = round(fx[["w_tiempo"]], 3))
+}))
+```
+
+**Cómo leerlo.** Los grupos de la red aportan **algo**, y el
+resultado depende del criterio:
+
+- **AIC:** baja con los dos. Baja más con el SBM (unos 80 puntos) que con Louvain (unos
+  46).
+- **BIC**, que castiga más los parámetros de sobra: solo **Louvain lo mejora** (152.740
+  frente a 152.756), con apenas 4 coeficientes nuevos. El SBM lo empeora un poco.
+- **La variación entre UTAM** baja de 17,6 a 13–15 con el SBM y Louvain.
+- **El coeficiente del transporte público no se mueve** (≈ 17 minutos): el resultado
+  principal es robusto.
+- **El coeficiente de la W geográfica casi desaparece** (de 0,12 a 0,07 con el SBM, 0,04
+  con Louvain). Los grupos de la red y la W cuentan **lo mismo**: en
+  qué parte de la ciudad está la UTAM. Con los grupos en el modelo, el tiempo de las
+  vecinas ya no agrega nada.
+
+Es coherente con el resto del documento: la información de la red que importa para el
+tiempo de viaje es, sobre todo, **geográfica** (dónde se vive y adónde se va). Por UTAM,
+las comunidades de Louvain (norte, occidente, sur-centro) resumen esa geografía con muy
+pocos parámetros, y por eso son las que mejor equilibran ajuste y simplicidad.
+
+#### ¿El aporte del SBM viene del origen o del destino?
+
+El SBM entra por dos lados: el bloque de la UTAM donde **vive** la persona (origen) y el de
+la UTAM donde **trabaja** (destino). La W geográfica solo mira el origen, así que el
+destino es información nueva. Se ajusta el modelo con cada parte por separado:
+
+```{r reg-sbm-origen-destino}
+formulas_sbm <- list(
+  "Sin SBM"           = f_base,
+  "+ SBM origen"      = update(f_base, . ~ . + sbm_ori),
+  "+ SBM destino"     = update(f_base, . ~ . + sbm_des),
+  "+ SBM ambos"       = update(f_base, . ~ . + sbm_ori + sbm_des))
+
+modelos_sbm <- lapply(formulas_sbm, function(f)
+  lmer(f, data = viajes_2n, weights = peso, REML = FALSE))
+
+do.call(rbind, lapply(names(modelos_sbm), function(n) {
+  m  <- modelos_sbm[[n]]
+  cf <- summary(m)$coefficients
+  data.frame(modelo = n, parametros = attr(logLik(m), "df"),
+             AIC = round(AIC(m), 1), BIC = round(BIC(m), 1),
+             var_entre_utam = round(as.data.frame(VarCorr(m))$vcov[1], 1),
+             coef_TP = round(cf["modoTransporte público", "Estimate"], 2),
+             coef_W  = round(cf["w_tiempo", "Estimate"], 3),
+             p_W     = signif(2 * pnorm(-abs(cf["w_tiempo", "t value"])), 2))
+}))
+
+# Minutos de más (o de menos) según el bloque de destino, frente al bloque de destino de
+# referencia (el que más viajes recibe), con todo lo demás igual
+cf_des <- summary(modelos_sbm[["+ SBM destino"]])$coefficients
+cf_des <- cf_des[grepl("^sbm_des", rownames(cf_des)), , drop = FALSE]
+c(referencia = levels(viajes_2n$sbm_des)[1])
+data.frame(bloque_destino = sub("sbm_des", "", rownames(cf_des)),
+           razon_entrada_salida = perfil_sbm$entrada_salida[match(sub("sbm_des", "", rownames(cf_des)),
+                                                                   perfil_sbm$grupo)],
+           minutos = round(cf_des[, "Estimate"], 1),
+           ee      = round(cf_des[, "Std. Error"], 1),
+           p_aprox = signif(2 * pnorm(-abs(cf_des[, "t value"])), 2),
+           row.names = NULL) |>
+  arrange(razon_entrada_salida)
+
+# Todos los coeficientes del modelo con el bloque de destino (el de menor BIC)
+cf_todo <- summary(modelos_sbm[["+ SBM destino"]])$coefficients
+data.frame(variable = rownames(cf_todo),
+           coef  = round(cf_todo[, "Estimate"], 2),
+           ee    = round(cf_todo[, "Std. Error"], 2),
+           p_aprox = signif(2 * pnorm(-abs(cf_todo[, "t value"])), 2),
+           row.names = NULL)
+vz <- as.data.frame(VarCorr(modelos_sbm[["+ SBM destino"]]))
+c(var_entre_utam = round(vz$vcov[1], 1), var_residual = round(vz$vcov[2], 1),
+  de_entre_utam = round(sqrt(vz$vcov[1]), 1), de_residual = round(sqrt(vz$vcov[2]), 1))
+```
+
+**Cómo leerlo.** La mejora del SBM viene casi toda del **destino**:
+
+- **SBM de origen:** casi no mejora el AIC (−2,5) y empeora el BIC (+43). Lo que hace es
+  quitarle el lugar a la W: su coeficiente baja de 0,12 a 0,05 y deja de ser significativo.
+  El bloque de origen y la W geográfica dicen **lo mismo** (en qué parte de la ciudad se
+  vive), así que sobra uno de los dos.
+- **SBM de destino:** baja el AIC 71 puntos y **también el BIC (−25)**. Es el modelo con
+  menor BIC de todos los que se probaron, incluido el de Louvain (152.730 frente a
+  152.740). Y la W **sigue siendo significativa** (0,15, p = 0,01): el destino es
+  información nueva, que la W no tiene.
+- **Los dos juntos** no mejoran al de solo destino por BIC: el origen sobra.
+
+Con el mismo modo, nivel, distancia y zona de residencia, el tiempo de viaje cambia según
+**el tipo de zona donde se trabaja** (frente al bloque 6, el corredor de empleo del norte y
+el occidente):
+
+- **Bloque 7** (la periferia que casi no recibe empleo; como destino solo cuentan sus
+  UTAM de Bogotá, en los bordes de la ciudad): **unos 10 minutos más**. Son destinos mal
+  conectados.
+- **Bloque 5** (el núcleo del empleo: Chicó Lago, Chapinero, Los Mártires): **unos 4
+  minutos menos**. A igual distancia, llegar al centro es más rápido, probablemente porque
+  es donde convergen las troncales de TransMilenio y las vías principales.
+- **Bloques 1, 4 y 3** (zonas residenciales que también reciben algo de empleo): de 2 a 6
+  minutos menos. Son trabajos locales, en zonas sin tanta congestión de llegada.
+
+Este es el aporte de la red que no es solo geografía del lugar de residencia: el **papel**
+de la zona de trabajo dentro de la red (núcleo de empleo, empleo secundario, borde) dice
+algo del tiempo de viaje que la distancia no dice.
+
+#### Cómo leer los coeficientes del modelo
+
+Se toma el modelo con menor BIC: dos niveles, con la W geográfica y el bloque del SBM de
+la UTAM de destino (la tabla completa está arriba).
+
+**La idea general.** Cada coeficiente dice **cuántos minutos más (o menos) dura el viaje
+al trabajo** cuando cambia esa variable y **todo lo demás queda igual**. Los efectos se
+suman. La **persona de referencia** va en **auto**, es de **nivel medio (3-4)** y trabaja en
+una UTAM del **bloque 6** (el corredor de empleo del norte y el occidente); cada categoría
+se compara con ella.
+
+**Nivel 1: la persona y su viaje**
+
+| Variable | Coef. | Cómo se lee |
+|---|---|---|
+| Transporte público | +16,9 | Frente a alguien de la misma UTAM, mismo nivel y misma distancia que va en auto, tarda unos 17 minutos más |
+| Moto | −9,9 | Unos 10 minutos menos que el auto |
+| Bicicleta | −10,5 | Unos 10 minutos menos que el auto, a igual distancia |
+| A pie | −16,5 | Unos 16 minutos menos: son viajes cortos y la distancia ya está controlada |
+| Nivel bajo (1-2) | +4,4 | Con el mismo modo y la misma distancia, unos 4 minutos más que el nivel medio |
+| Nivel alto (5-6) | −2,9 | Unos 3 minutos menos, solo marginalmente significativo (p ≈ 0,06) |
+| Municipio | +6,7 | Unos 7 minutos más, además de lo que suma su distancia |
+| km | +2,5 | Cada km en línea recta suma unos 2,5 minutos |
+
+**Nivel 2: la UTAM donde vive**
+
+| Variable | Coef. | Cómo se lee |
+|---|---|---|
+| % de transporte público de la UTAM | +0,11 | 10 puntos más de uso de transporte público en la UTAM suman cerca de 1 minuto, **aunque la persona vaya en otro modo**: efecto del entorno (congestión, oferta) |
+| W (tiempo de las UTAM vecinas) | +0,15 | Si las UTAM vecinas tardan en promedio 10 minutos más, el viaje dura 1,5 minutos más: las zonas cercanas comparten algo (vías, acceso a troncales) que el modelo no mide |
+
+**La UTAM donde trabaja** (bloque del SBM de destino, frente al bloque 6)
+
+| Bloque de destino | Coef. | Cómo se lee |
+|---|---|---|
+| 7, bordes que casi no reciben empleo | +9,7 | Unos 10 minutos más a igual distancia: destinos mal conectados |
+| 5, núcleo de empleo (Chicó Lago, Chapinero, Los Mártires) | −3,9 | Unos 4 minutos menos: llegar al centro es más rápido por km |
+| 1, 4 y 3, residenciales con algo de empleo | −6,1 a −1,9 | Trabajos locales, con menos congestión de llegada |
+| 2, empleo intermedio | +1,6 | No significativo |
+
+**El intercepto (24,3)** no se interpreta solo: sería una persona en auto, de nivel medio,
+con un viaje de 0 km, en una UTAM con 0% de transporte público y vecinas con tiempo 0, algo
+que no existe. Es solo el punto de partida para sumar.
+
+**Un ejemplo.** Una persona de **nivel bajo** que va en **transporte público**, recorre
+**10 km**, vive en una UTAM con **60%** de uso de transporte público rodeada de UTAM que
+tardan **70 minutos**, y trabaja en el **núcleo de empleo**:
+
+$$24{,}3 + 16{,}9 + 4{,}4 + 2{,}5 \times 10 + 0{,}11 \times 60 + 0{,}15 \times 70 - 3{,}9 \approx 84 \text{ minutos}$$
+
+La misma persona en auto: 84 − 16,9 ≈ **67 minutos**.
+
+**La parte aleatoria.**
+
+- **Desviación estándar entre UTAM ≈ 4,3 minutos:** después de las variables, una UTAM
+  típica queda unos ±4 minutos por encima o por debajo de lo que predice el modelo. Es lo
+  propio de la zona.
+- **Desviación estándar residual ≈ 31 minutos:** lo que el modelo no explica es, sobre
+  todo, diferencia **entre personas** (horario, ruta, transbordos, redondeo de la
+  duración). El modelo explica muy bien las diferencias entre zonas, pero mucho menos el
+  viaje de cada persona.
+
+**Cuidados.**
+
+- Son **asociaciones, no causas**: "+17 minutos por usar transporte público" no significa
+  que alguien ahorre 17 minutos si cambia de modo; quien usa auto puede diferir en cosas que
+  no se miden.
+- El efecto del transporte público es un **promedio**: con la interacción modo × nivel es
+  mayor en el nivel bajo (+23,5 minutos) que en el medio y el alto (unos +14).
+- Los **km son en línea recta** entre los puntos de las UTAM: subestiman el recorrido real.
+- Las ***p* son aproximadas** (con la normal), porque `lme4` no las calcula.
+
+### Más preguntas a los modelos
+
+#### ¿Cuánto de la brecha por estrato queda después de los controles?
+
+Se parte de la diferencia simple de tiempo frente al nivel alto y se agregan los controles
+uno por uno: primero la distancia, luego el modo, y al final la UTAM de origen (efectos
+fijos: se compara solo a personas que viven en la misma UTAM). Lo que baja en cada paso es
+la parte de la brecha que se debe a ese factor.
+
+```{r brecha-estrato}
+vm <- viajes_modelo |> mutate(nivel_a = relevel(nivel, ref = "Alto (5-6)"))
+pasos <- list(
+  "Simple"                 = lm(duracion_min ~ nivel_a,              data = vm, weights = peso),
+  "+ km"                   = lm(duracion_min ~ nivel_a + km,         data = vm, weights = peso),
+  "+ km + modo"            = lm(duracion_min ~ nivel_a + km + modo,  data = vm, weights = peso),
+  "+ km + modo + UTAM"     = lm(duracion_min ~ nivel_a + km + modo + factor(zat_ori_base),
+                                data = vm, weights = peso))
+brecha <- do.call(rbind, lapply(names(pasos), function(n) {
+  b <- coef(pasos[[n]])
+  data.frame(modelo = n,
+             medio_vs_alto     = round(b[["nivel_aMedio (3-4)"]], 1),
+             bajo_vs_alto      = round(b[["nivel_aBajo (1-2)"]], 1),
+             municipio_vs_alto = round(b[["nivel_aMunicipio"]], 1))
+}))
+brecha
+```
+
+**Cómo leerlo.** El nivel bajo tarda 19,8 minutos más que el alto. A igual distancia la
+diferencia baja a 15,1, al agregar el modo casi no cambia (14,4) y dentro de la misma UTAM
+de origen queda en **5,9 minutos**. Unos dos tercios de la brecha se deben a **dónde se
+vive** (los km y la UTAM), y un tercio queda sin explicar por estas variables. El orden de
+los controles importa: el modo ya entra después de los km. Para los municipios el último
+paso no se interpreta, porque el nivel "Municipio" coincide casi siempre con la UTAM de
+origen.
+
+
+#### ¿El castigo del transporte público es un costo fijo o crece con la distancia?
+
+Si el transporte público solo sumara un costo fijo (caminar a la estación, esperar), su
+diferencia con el auto sería la misma a 2 y a 20 km. Si es más lento en movimiento, la
+diferencia crece con los km. Se deja que cada modo tenga su propia pendiente:
+
+$$\text{tiempo}_i = \beta_0 + \beta\,\text{modo}_i + \gamma\,\text{nivel}_i + \delta\,\text{km}_i + \eta\,(\text{modo}_i \times \text{km}_i) + \varepsilon_i$$
+
+```{r modo-km}
+m_km <- lm(duracion_min ~ modo * km + nivel, data = viajes_modelo, weights = peso)
+V_km <- vcovCL(m_km, cluster = ~ zat_ori_base)
+anova(m_viaje, m_km)            # ¿las pendientes por modo mejoran el modelo?
+
+# Minutos por km de cada modo (y velocidad marginal implícita en línea recta)
+b_km <- coef(m_km)
+pend <- do.call(rbind, lapply(levels(viajes_modelo$modo), function(m) {
+  t <- c("km", if (m != "Auto") paste0("modo", m, ":km"))
+  est <- sum(b_km[t]); ee <- sqrt(sum(V_km[t, t]))
+  base <- if (m == "Auto") 0 else b_km[[paste0("modo", m)]]
+  data.frame(modo = m, costo_fijo_vs_auto = round(base, 1),
+             min_por_km = round(est, 2), ee = round(ee, 2),
+             km_h = round(60 / est, 1))
+}))
+pend
+
+# Diferencia transporte público − auto según la distancia
+t_tp <- c("modoTransporte público", "modoTransporte público:km")
+do.call(rbind, lapply(c(2, 5, 10, 15, 20, 25), function(d) {
+  x <- c(1, d); est <- sum(b_km[t_tp] * x)
+  ee <- sqrt(drop(t(x) %*% V_km[t_tp, t_tp] %*% x))
+  data.frame(km = d, minutos = round(est, 1),
+             ic_inf = round(est - 1.96 * ee, 1), ic_sup = round(est + 1.96 * ee, 1))
+}))
+
+# Equivalencia en km del castigo promedio del transporte público (modelo sin interacción)
+c(km_equivalentes = round(coef(m_viaje)[["modoTransporte público"]] / coef(m_viaje)[["km"]], 1))
+```
+
+**Cómo leerlo.**
+
+- Las pendientes por modo mejoran el modelo (F = 14,4; p < 0,001).
+- **El castigo del transporte público es sobre todo un costo fijo.** Arranca con unos 20
+  minutos más que el auto y, por km, el transporte público no es más lento: 2,7 minutos
+  por km frente a 3,1 del auto. Por eso la diferencia baja con la distancia: 19 minutos a
+  2 km y 12 a 20 km. Apunta al acceso, la espera y los transbordos; la encuesta registra el tiempo de
+  espera, y comprobarlo queda como trabajo futuro.
+- **El auto es el modo más lento por km** (unos 19 km/h en línea recta); la moto, el más
+  rápido de los motorizados (26 km/h). Es la congestión. La pendiente de la caminata no
+  se interpreta: casi no hay viajes a pie largos.
+- En promedio, los 17 minutos del transporte público equivalen a vivir **6,7 km más
+  lejos**.
+
+
+#### ¿Quién hace viajes de más de hora y media?
+
+El promedio esconde la cola. Se estima la probabilidad de que un viaje dure **más de 90
+minutos** con una regresión logística (ponderada, errores agrupados por UTAM):
+
+```{r viajes-largos}
+viajes_modelo <- viajes_modelo |> mutate(largo = as.numeric(duracion_min > 90))
+
+# Porcentaje de viajes de más de 90 minutos por estrato y modo (sin controles)
+viajes_modelo |>
+  filter(modo %in% c("Auto", "Transporte público")) |>
+  group_by(nivel, modo) |>
+  summarise(pct_mas_90 = round(100 * weighted.mean(largo, fexp_vj), 1), .groups = "drop") |>
+  tidyr::pivot_wider(names_from = modo, values_from = pct_mas_90) |>
+  left_join(viajes_modelo |> group_by(nivel) |>
+              summarise(Todos = round(100 * weighted.mean(largo, fexp_vj), 1)),
+            by = "nivel")
+
+m_largo <- glm(largo ~ modo + nivel + km, family = quasibinomial,
+               data = viajes_modelo, weights = peso)
+cf_largo <- coeftest(m_largo, vcov = vcovCL(m_largo, cluster = ~ zat_ori_base))
+data.frame(variable   = rownames(cf_largo),
+           razon_odds = round(exp(cf_largo[, 1]), 2),
+           p          = signif(cf_largo[, 4], 2), row.names = NULL)
+
+# Probabilidad predicha a la misma distancia (la media ponderada de km)
+km_ref <- weighted.mean(viajes_modelo$km, viajes_modelo$fexp_vj)
+nd <- expand.grid(nivel = levels(viajes_modelo$nivel),
+                  modo  = c("Auto", "Transporte público"), km = km_ref)
+nd$prob <- round(100 * predict(m_largo, newdata = nd, type = "response"), 1)
+c(km_referencia = round(km_ref, 1))
+tidyr::pivot_wider(nd[, c("nivel", "modo", "prob")], names_from = modo, values_from = prob)
+```
+
+**Cómo leerlo.** El 22 % de los viajes del nivel bajo dura más de hora y media, frente al
+4 % del nivel alto; en transporte público, el 36 % del nivel bajo. A la misma distancia
+(7,7 km), la probabilidad es de 28 % para el nivel bajo en transporte público y de 3 % para
+el nivel alto en auto: unas diez veces más. El transporte público multiplica por 2,5 las
+chances de un viaje largo y ser de nivel bajo, por 1,9.
+
+
+#### Dos personas típicas
+
+Con el modelo con interacción modo × nivel se predice el tiempo de una persona de nivel
+bajo que va en transporte público y de una de nivel alto que va en auto, cada una a la
+distancia promedio de su grupo. Los dos perfiles intermedios cambian una sola cosa: el modo
+o la distancia.
+
+```{r perfiles}
+km_grupo <- viajes_modelo |>
+  group_by(nivel, modo) |>
+  summarise(km = weighted.mean(km, fexp_vj), .groups = "drop")
+km_bajo_tp   <- km_grupo$km[km_grupo$nivel == "Bajo (1-2)" & km_grupo$modo == "Transporte público"]
+km_alto_auto <- km_grupo$km[km_grupo$nivel == "Alto (5-6)" & km_grupo$modo == "Auto"]
+
+perfiles <- data.frame(
+  perfil = c("Bajo, transporte público, su distancia",
+             "Bajo, auto, la misma distancia",
+             "Bajo, transporte público, distancia del alto en auto",
+             "Alto, auto, su distancia"),
+  nivel  = c("Bajo (1-2)", "Bajo (1-2)", "Bajo (1-2)", "Alto (5-6)"),
+  modo   = c("Transporte público", "Auto", "Transporte público", "Auto"),
+  km     = c(km_bajo_tp, km_bajo_tp, km_alto_auto, km_alto_auto))
+perfiles$nivel <- factor(perfiles$nivel, levels = levels(viajes_modelo$nivel))
+perfiles$modo  <- factor(perfiles$modo,  levels = levels(viajes_modelo$modo))
+
+X <- model.matrix(delete.response(terms(m_inter)), perfiles, xlev = m_inter$xlevels)
+V_int <- vcovCL(m_inter, cluster = ~ zat_ori_base)
+est <- drop(X %*% coef(m_inter)); ee <- sqrt(diag(X %*% V_int %*% t(X)))
+data.frame(perfil = perfiles$perfil, km = round(perfiles$km, 1),
+           minutos = round(est, 1),
+           ic_inf = round(est - 1.96 * ee, 1), ic_sup = round(est + 1.96 * ee, 1))
+```
+
+**Cómo leerlo.** Entre la persona típica de nivel bajo en transporte público (86 minutos a
+9,8 km) y la de nivel alto en auto (44 minutos a 6,7 km) hay 41,5 minutos. Si la primera
+fuera en auto, ahorraría 23,5 (el **modo**, 57 %); si viviera a la distancia de la segunda,
+8,2 (la **distancia**, 20 %); los 9,8 restantes (24 %) son la diferencia entre niveles con
+el mismo modo y la misma distancia.
+
+
+### Qué dicen los modelos
+
+**Modelo por viaje.**
+
+- Sin controlar, el transporte público tarda unos 27 minutos más que el auto. Al
+  comparar dentro de cada nivel y a igual distancia, la diferencia baja a **17 minutos**:
+  el resto se debía a quién usa cada modo (sobre todo hogares de nivel bajo que viven
+  lejos).
+- A igual modo y distancia, los hogares de **nivel bajo tardan unos 7 minutos más** que
+  los de nivel medio, y los de **nivel alto unos 8 menos**.
+- **La interacción es significativa:** el transporte público castiga más a los hogares
+  de **nivel bajo (+23,5 minutos frente al auto)** que a los de nivel medio o alto (unos
+  +14). Quienes más dependen del transporte público son quienes más tiempo pierden en él.
+
+**Modelo de dos niveles.**
+
+- **ICC ≈ 0,16:** cerca del 16% de la variación del tiempo de viaje se debe a la UTAM
+  donde se vive; el 84% es diferencia entre personas de una misma UTAM.
+- **Efecto individual:** dentro de la misma UTAM, usar transporte público suma unos
+  **17 minutos** frente al auto, igual que en el modelo por viaje.
+- **Efecto de contexto (% de transporte público de la UTAM):** **significativo**, aunque
+  pequeño: 10 puntos más de transporte público en la UTAM suman cerca de 1 minuto, aunque
+  la persona vaya en otro modo.
+- **Efecto espacial (W):** significativo pero débil: si el tiempo promedio de las UTAM
+  vecinas sube 10 minutos, el viaje de una persona sube cerca de **1 minuto**.
+- Las variables del modelo explican cerca del **93%** de las diferencias entre UTAM.
+
+**Más preguntas.**
+
+- **Brecha por estrato:** el nivel bajo tarda 19,8 minutos más que el alto; a igual
+  distancia y modo, 14,4; dentro de la misma UTAM, 5,9. Dos tercios de la brecha son dónde
+  se vive.
+- **Costo fijo:** el transporte público arranca con unos 20 minutos más que el auto, pero
+  por km no es más lento (2,7 frente a 3,1 minutos por km). Su castigo baja de 19 minutos a
+  2 km a 12 a 20 km.
+- **La cola:** el 22 % de los viajes del nivel bajo dura más de 90 minutos (36 % en
+  transporte público), frente al 4 % del alto.
+- **Dos personas típicas:** de los 41,5 minutos entre el nivel bajo en transporte público y
+  el alto en auto, el 57 % es el modo, el 20 % la distancia y el 24 % el nivel.
+
+**Cuidado:** los modelos describen asociaciones, no efectos causales. Quien elige el auto
+puede diferir en cosas que no se miden (horario, tipo de trabajo, ingreso dentro del
+estrato).
+
+```{r guardar}
+write.csv(grados, "nodos_utam_medidas.csv", row.names = FALSE)
+```
+
+# Conclusiones
+
+**La red de viajes al trabajo es una red centro–periferia.** Por UTAM la red tiene 123
+nodos y unas 5.400 aristas en el área de estudio. Es densa (36% de los pares posibles) y
+tiene reciprocidad media (38%), porque una UTAM es grande y casi todas intercambian algún
+trabajador. Pero el volumen sigue siendo centro–periferia: el 10% de las UTAM recibe cerca del 37% de
+los viajes, y los grandes destinos son
+Chicó Lago, Chapinero, La Sabana, Las Nieves y Teusaquillo. Los grandes emisores son
+zonas residenciales de nivel bajo del sur, el occidente y Suba (Bosa, El Rincón,
+Tibabuyes, Ismael Perdomo).
+
+**La mezcla por nivel socioeconómico es baja.** La asortatividad por nivel es casi 0
+(≈ 0,03): todos los niveles trabajan sobre todo en UTAM de nivel medio. Por UTAM el nivel
+de la zona es además una medida gruesa (35% de las UTAM son mixtas). Los hogares de nivel
+bajo y de los municipios recorren más distancia (9,0 y 14,7 km por viaje en línea recta)
+que los de nivel alto (6,8 km).
+
+**La distancia decide, sobre todo, qué conexiones existen.** El porcentaje de pares con
+viajes cae de 83% a menos de 2 km a 16% a más de 20 km.
+
+**Las comunidades y los bloques son geografía.** Louvain encuentra 3 comunidades (norte,
+occidente, sur-centro) con modularidad baja (≈ 0,19). No hay mercados laborales
+separados: desde cualquier zona se llega a los mismos centros de empleo. El SBM de
+Bernoulli separa 7 bloques por su papel (periferia residencial, zonas mixtas, núcleo de
+empleo), en parte por grado; reproduce la densidad y la transitividad, pero no la
+reciprocidad.
+
+**El tiempo de viaje depende de la geografía, no de la red de viajes.** El tiempo promedio
+al trabajo es de unos 62 minutos (mediana 60): 45 en el nivel alto, 65 en el bajo y 92 en
+los municipios. Tiene una fuerte dependencia espacial con las cuatro W geográficas (I de
+Moran entre 0,56 con kNN 6 y 0,71 con rook) y ninguna con la W de flujos. En el modelo de rezago espacial (SAR) ρ no es
+significativo con ninguna W; en el de error espacial (SEM) λ sí lo es: la dependencia está
+en factores no medidos que comparten las UTAM cercanas, no en un contagio del tiempo de las
+vecinas.
+
+**El transporte público castiga más a quienes más dependen de él.** A igual distancia y
+nivel, el transporte público toma unos 17 minutos más que el auto; para los hogares de
+nivel bajo, unos 23,5 minutos más, frente a unos 14 en los niveles medio y alto. Ese
+castigo es sobre todo un costo fijo de unos 20 minutos (probablemente acceso, espera y transbordos; queda por comprobar con el tiempo de espera de la encuesta): por
+km, el transporte público no es más lento que el auto. El 36 % de los viajes en transporte
+público del nivel bajo dura más de hora y media. El modelo
+de dos niveles confirma el efecto del modo dentro de una misma zona (≈ 17 minutos) y
+muestra que el entorno suma algo de tiempo: vivir en una UTAM con más uso de transporte
+público y rodeada de zonas con viajes largos alarga el viaje. Los grupos de la red sobre
+el **origen** (bloques del SBM o comunidades de Louvain) reemplazan a la W: cuentan lo
+mismo, en qué parte de la ciudad se vive. El bloque del SBM del **destino**, en cambio,
+sí agrega algo: a igual distancia, trabajar en el núcleo de empleo toma unos 4 minutos
+menos y trabajar en zonas de borde unos 10 más. Es el modelo con menor BIC.
+
+# Limitaciones
+
+**Datos**
+
+- La existencia de una arista depende de la muestra: el grado de una UTAM está muy
+  correlacionado con sus viajes encuestados (≈ 0,90). Las medidas binarias (grado,
+  densidad, asortatividad de grado, transitividad, SBM de Bernoulli)
+  reflejan en parte dónde se encuestó más. Los pesos en viajes están expandidos; el grado
+  no.
+- Los factores de expansión son pesos de pseudo-selección (Rao, 2021); unos pocos hogares
+  con factores grandes pueden pesar mucho en una arista o una centralidad.
+- La duración del viaje es la que reporta la persona y casi siempre está redondeada (30,
+  45, 60, 90, 120 minutos).
+- El nivel de una UTAM es el estrato predominante de sus hogares, y el 35% de las UTAM son
+  mixtas. Por UTAM no se dividen los nodos mixtos.
+- La UTAM63 no está en el shapefile de UTAM; tiene un solo viaje encuestado, que se
+  pierde.
+
+**Red y espacio**
+
+- Distancia en línea recta entre puntos de las UTAM, no por la red vial ni por la ruta
+  real. Una UTAM es grande, así que la distancia entre sus puntos resume el viaje real
+  de forma gruesa.
+- Los viajes dentro de la misma UTAM (12,5% de los viajes) quedan fuera de las dos redes.
+- Solo viajes con destino Bogotá: los municipios tienen grado de entrada 0.
+- Desde la sección "Área de estudio" solo se usan Bogotá y los municipios con al menos
+  el 0,2% de los viajes. Cada uno de esos municipios es una sola UTAM, salvo Soacha (6) y
+  Mosquera (2).
+
+**Modelos**
+
+- Las regresiones describen asociaciones, no efectos causales: quien usa auto puede
+  diferir en cosas que no se miden (horario, tipo de trabajo, ingreso dentro del estrato).
+- Los errores estándar de las regresiones ponderadas con el factor de expansión son
+  aproximados; una inferencia exacta necesitaría el diseño completo de la encuesta.
+- La regresión por UTAM tiene solo 123 observaciones.
+- El SBM de Bernoulli no reproduce la reciprocidad ni los grados de los grandes centros de
+  empleo. El número de bloques elegido por el ICL (7) no es muy distinto de 6 u 8.
+- El modelo de dos niveles incluye W como variable de contexto, no como un rezago
+  espacial completo.
+
+# Referencias
+
+- Anselin, L. (1988). *Spatial Econometrics: Methods and Models*. Kluwer.
+- Bates, D., Mächler, M., Bolker, B. y Walker, S. (2015). Fitting linear mixed-effects
+  models using lme4. *Journal of Statistical Software*, 67(1).
+- Bivand, R. y Piras, G. (2015). Comparing implementations of estimation methods for
+  spatial econometrics. *Journal of Statistical Software*, 63(18). (Paquetes `spdep` y
+  `spatialreg`).
+- Blondel, V. D., Guillaume, J.-L., Lambiotte, R. y Lefebvre, E. (2008). Fast unfolding
+  of communities in large networks. *Journal of Statistical Mechanics*, P10008.
+- Chiquet, J., Donnet, S. y Barbillon, P. Paquete `sbm` de R: *Stochastic Blockmodels*.
+- Holland, P. W., Laskey, K. B. y Leinhardt, S. (1983). Stochastic blockmodels: first
+  steps. *Social Networks*, 5(2), 109–137.
+- Kleinberg, J. M. (1999). Authoritative sources in a hyperlinked environment. *Journal
+  of the ACM*, 46(5), 604–632.
+- Lotero, L., Hurtado, R. G., Floría, L. M. y Gómez-Gardeñes, J. (2016). Rich do not rise
+  early: spatio-temporal patterns in the mobility networks of different socio-economic
+  classes. *Royal Society Open Science*, 3, 150654.
+- Moran, P. A. P. (1950). Notes on continuous stochastic phenomena. *Biometrika*, 37,
+  17–23.
+- Page, L., Brin, S., Motwani, R. y Winograd, T. (1999). *The PageRank citation ranking:
+  bringing order to the web*. Stanford InfoLab.
+- Rao, J. N. K. (2021). On making valid inferences by integrating data from surveys and
+  other sources. *Sankhya B*, 83, 242–272.
+- Secretaría Distrital de Movilidad de Bogotá (2023). *Encuesta de Movilidad de Hogares
+  2023*. Bases de datos y ficha técnica (SIMUR).

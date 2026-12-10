@@ -1,0 +1,68 @@
+\section{Conclusiones}
+\label{sec:conclusiones}
+
+La pregunta de este trabajo era cómo se organizan los viajes al trabajo en Bogotá y sus
+municipios vecinos, y qué dice esa organización sobre el tiempo que la gente tarda en
+llegar, según su estrato y su modo de transporte.
+
+\paragraph{El hecho central: el tiempo depende del estrato y del modo.} Con los viajes
+expandidos, un viaje al trabajo dura en promedio 62 minutos. Por estrato, los hogares de estrato bajo tardan 65, los
+de estrato medio 54, los de estrato alto 45 y los de los municipios 93. Por modo, el transporte
+público tarda 82 minutos, el auto 55, la moto 53, la bicicleta 44 y la caminata 28. Las dos
+cosas se suman, porque el 48\,\% de los viajes del estrato bajo es en transporte público y el
+49\,\% de los del estrato alto, en auto: un trabajador de estrato bajo en transporte público
+tarda 86 minutos, y uno de estrato alto en auto, 44 (Tablas~\ref{tab:modo-nivel}
+y~\ref{tab:tiempo-modo}).
+
+\paragraph{Lo que dice la red.} La red es densa (hay viajes en el 36\,\% de los pares de
+UTAM), pero el volumen es centro--periferia: el 10\,\% de las UTAM recibe el 36,7\,\% de los
+viajes, en el centro y el centro-norte, y los grandes emisores son zonas de estrato bajo del
+sur, el occidente y Suba. Cada estrato tiene su propia red: la del estrato alto llega a menos
+destinos y sus viajes son más cortos (6,8\,km frente a 9,0 del estrato bajo), como
+encontraron \textcite{lotero2016} en Medellín y Manizales. La distancia decide qué pares se
+conectan (83\,\% a menos de 2\,km, 16\,\% a más de 20\,km). Louvain separa tres zonas con
+modularidad baja (0,19): no hay mercados laborales separados. El SBM separa siete bloques
+por su papel (periferia residencial, zonas mixtas, núcleo de empleo).
+
+\paragraph{Por qué tarda más el estrato bajo.} Dentro de un mismo modo, los hogares de estrato
+bajo viajan más lejos, no más lento: en transporte público recorren 10,4\,km frente a 8,0
+del estrato alto, a una velocidad casi igual (7,0 a 7,8\,km/h en línea recta). Y usan más el
+modo más lento. Las dos cosas juntas explican que tarden 86 minutos en transporte público,
+frente a 44 del estrato alto en auto.
+
+\subsection*{Lo que dice el mejor modelo}
+
+\begin{table}[H]
+  \centering
+  \caption{Resumen de los modelos del tiempo de viaje por UTAM}
+  \label{tab:resumen-modelos}
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lp{7.5cm}}
+    \toprule
+    Modelo & Resultado \\
+    \midrule
+    MCO                    & $R^2 = 0{,}86$; AIC 818,2; residuos con dependencia espacial \\
+    SAR (10 $W$)           & $\rho$ no significativo; no mejora al MCO \\
+    \textbf{SEM con kNN 4} & $\lambda = 0{,}51$; AIC 803,4: \textbf{el mejor} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+El tiempo promedio de una UTAM se parece mucho al de sus vecinas geográficas (I de Moran de
+0,56 a 0,71) y nada al de las UTAM con las que intercambia trabajadores. El mejor modelo,
+el SEM con las 4 vecinas más cercanas, pone esa dependencia en el error
+($\lambda = 0{,}51$), no en un contagio entre zonas: el SAR no mejora al MCO con ninguna
+$W$. Las UTAM cercanas comparten cosas que no se miden, como las vías y el acceso a las
+troncales. Con la distancia, el \% de transporte público, el \% de hogares de estrato bajo y
+si es un municipio se explica el 86\,\% de las diferencias entre zonas: cada km de viaje
+medio suma unos 3 minutos y cada 10 puntos de transporte público, otros 3. Las $W$ de la
+red y de los grupos ajustan peor que las geográficas: para el tiempo de viaje importa
+dónde está la UTAM, no con quién intercambia trabajadores.
+
+\paragraph{En resumen.} La desigualdad en el tiempo de viaje al trabajo tiene dos capas:
+dónde se vive (los hogares de estrato bajo y de los municipios viven lejos de los centros de
+empleo) y cómo se viaja (el transporte público es el modo más lento, y lo usan sobre todo
+esos mismos hogares). La red de viajes muestra la primera; la encuesta, la segunda. En una
+frase: \textbf{la red describe la ciudad: dónde están las zonas residenciales y los centros de empleo, y cómo cambia según el estrato. El tiempo de viaje lo explican la geografía y el modo.}
+Medir cuánto pesa cada capa en el viaje de cada persona queda como trabajo futuro.
