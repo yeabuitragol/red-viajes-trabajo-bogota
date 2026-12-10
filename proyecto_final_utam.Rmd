@@ -1,11 +1,11 @@
 ---
-title: "Redes de viajes al trabajo hacia Bogotá por UTAM (EODH 2023)"
+title: "¿Dónde trabajas y cómo llegas? Red de viajes al trabajo y tiempo de viaje en Bogotá y su región (EODH 2023)"
 output:
   html_document:
     toc: true
     toc_float: true
     number_sections: true
-author: "Nombre del autor"
+author: "Yeison Armando Buitrago López"
 date: "2026-12-03"
 ---
 
@@ -20,13 +20,13 @@ trabajo, según su estrato y su modo de transporte?
 Con la Encuesta de Movilidad de Hogares 2023 se arma la red de viajes al trabajo entre
 zonas (UTAM) y se estudia en cinco pasos:
 
-1. **La red de viajes:** grados, fuerzas, centralidades, asortatividad y mezcla por nivel
-   socioeconómico, y las redes por estrato del hogar y por modo de transporte.
+1. **La red de viajes:** grados, fuerzas, centralidades, asortatividad y mezcla por estrato
+   de la UTAM, y las redes por estrato del hogar y por modo de transporte.
 2. **La red de distancias:** las mismas aristas pesadas por km.
-3. **Comparación de las redes** por nivel y por modo con las mismas medidas.
+3. **Comparación de las redes** por estrato y por modo con las mismas medidas.
 4. **Comunidades y bloques:** Louvain (red de viajes y red de distancias) y SBM de Bernoulli.
-5. **Tiempo de viaje:** promedio y mediana por UTAM, matrices W, I de Moran, modelo de
-   rezago espacial y regresiones por viaje y de dos niveles.
+5. **Tiempo de viaje:** promedio y mediana por UTAM, matrices W, I de Moran y modelos
+   espaciales por UTAM (MCO, SAR y SEM).
 
 Al final están las conclusiones, las limitaciones y las referencias.
 
@@ -62,7 +62,7 @@ cuánto tarda, en qué modo y con qué motivo.
 
 - **Muestra:** unos 22.700 hogares, representativa por UTAM.
 - **Factor de expansión (`fexp_vj`):** cuántos viajes de la población representa cada
-  viaje encuestado. Son pesos de pseudo-selección (metodología de Rao, 2021), no el
+  viaje encuestado. Son pesos de pseudo-selección, no el
   inverso de las probabilidades del diseño.
 - **ZAT:** Zonas de Análisis de Transporte, la unidad espacial más fina (1.215 zonas).
 - **UTAM:** Unidades Territoriales de Análisis de Movilidad, que agrupan las ZAT (142
@@ -148,10 +148,10 @@ trabajo |>
 
 ## Descriptivas: modo de transporte por estrato del hogar
 
-¿Cómo viaja al trabajo cada nivel socioeconómico? El nivel es el del **hogar** que hace el
+¿Cómo viaja al trabajo cada estrato? El estrato es el del **hogar** que hace el
 viaje: bajo (estratos 1-2), medio (3-4), alto (5-6) y municipio (hogares fuera de
 Bogotá, que no tienen estrato de Bogotá). Se usan todos los viajes al trabajo con destino
-Bogotá, con el factor de expansión. La fila es el nivel: cada fila suma 100%.
+Bogotá, con el factor de expansión. La fila es el estrato: cada fila suma 100%.
 
 ```{r modo-por-nivel}
 desc_modo <- trabajo |>
@@ -208,7 +208,7 @@ knitr::kable(bind_rows(tabla_modo |> mutate(nivel_hogar = as.character(nivel_hog
                            paste(names(tabla_modo)[-(1:4)], "(%)")))
 ```
 
-Tiempo medio del viaje (minutos, ponderado) según el nivel del hogar y el modo. Las
+Tiempo medio del viaje (minutos, ponderado) según el estrato del hogar y el modo. Las
 celdas con menos de 20 viajes encuestados quedan vacías (—), porque el promedio no es
 confiable:
 
@@ -291,22 +291,22 @@ ggsave("figuras_latex/modo_por_nivel.png", g_modo_nivel, width = 8, height = 4,
 **Cómo leerlo.**
 
 - **El transporte público es el modo de casi la mitad de los viajes** (46%), y su peso baja
-  con el nivel del hogar: 48% en el nivel bajo, 43% en el medio y 22% en el alto. En los
+  con el estrato del hogar: 48% en el estrato bajo, 43% en el medio y 22% en el alto. En los
   municipios sube a 59%: es casi la única forma de llegar a Bogotá.
-- **El auto es el modo del nivel alto:** casi la mitad de sus viajes (49%), frente a 17%
+- **El auto es el modo del estrato alto:** casi la mitad de sus viajes (49%), frente a 17%
   en el medio y menos de 6% en el bajo.
-- **La moto y la bicicleta pesan más en el nivel bajo** (13% y 12%), y **a pie** se hace
-  cerca del 17% de los viajes de los niveles bajo y medio: son trabajos cerca de casa.
-- **El tiempo medio crece a medida que baja el nivel:** 45 minutos en el alto, 54 en el
+- **La moto y la bicicleta pesan más en el estrato bajo** (13% y 12%), y **a pie** se hace
+  cerca del 17% de los viajes de los estratos bajo y medio: son trabajos cerca de casa.
+- **El tiempo medio crece a medida que baja el estrato:** 45 minutos en el alto, 54 en el
   medio, 65 en el bajo y 93 en los municipios.
-- **Con el mismo modo, el nivel bajo también tarda más** (segunda tabla). La diferencia
-  entre niveles no se debe solo a que el nivel bajo use más el transporte público: también
+- **Con el mismo modo, el estrato bajo también tarda más** (segunda tabla). La diferencia
+  entre estratos no se debe solo a que el estrato bajo use más el transporte público: también
   dentro de cada modo sus viajes son más largos, sobre todo porque vive más lejos del
   empleo.
 
 El estrato y el modo de transporte van juntos: quienes tienen menos ingresos dependen más
 del transporte público y viajan más tiempo. Por eso los modelos de tiempo de viaje (al
-final del documento) comparan los modos **dentro** de cada nivel.
+final del documento) comparan los modos **dentro** de cada estrato.
 
 Nota: aquí entran todos los viajes al trabajo con destino Bogotá, también los que no
 salen de la zona; por eso los porcentajes cambian un poco frente a los de las redes por
@@ -548,7 +548,7 @@ dependiendo mucho de cuántos viajes se encuestaron. Esto tiene consecuencias pa
   **dónde se encuestó más**, no solo cómo viaja la gente.
 - Para hablar de **cuánta gente** va de un lugar a otro se usan la **fuerza** y los
   **viajes expandidos**, que sí corrigen por el tamaño de la muestra.
-- Al comparar redes (por nivel, por modo), las que tienen menos encuestados tienen menos
+- Al comparar redes (por estrato, por modo), las que tienen menos encuestados tienen menos
   aristas y menor grado también por eso.
 
 
@@ -569,11 +569,11 @@ data.frame(grado = degree(g_nd), C = transitivity(g_nd, type = "local")) |>
 
 ## Estrato de las UTAM
 
-Para la asortatividad y la mezcla, cada UTAM recibe un nivel: el estrato predominante
+Para la asortatividad y la mezcla, cada UTAM recibe un estrato: el estrato predominante
 (ponderado) de los hogares de los viajes que salen de ella, agrupado en bajo (1-2),
 medio (3-4) y alto (5-6). Las UTAM de los municipios son "Municipio". Las UTAM de Bogotá
 sin hogares encuestados quedarían "Sin dato" (por UTAM no hay ninguna). Al ser zonas más
-grandes, solo 7 UTAM quedan de nivel alto: el estrato alto suele ser minoría dentro de su
+grandes, solo 7 UTAM quedan de estrato alto: el estrato alto suele ser minoría dentro de su
 UTAM.
 
 ```{r nivel-zat}
@@ -624,8 +624,8 @@ Va de −1 a 1; cerca de 0, sin patrón. No usa los pesos: cada arista cuenta ig
 - **Grado (salida → entrada):** ¿las UTAM que envían a muchas UTAM mandan trabajadores a
   UTAM que reciben de muchas?
 - **Grado de entrada → entrada:** ¿los centros de empleo se conectan entre sí?
-- **Nivel socioeconómico:** ¿las UTAM de un nivel envían trabajadores a UTAM del mismo
-  nivel? (homofilia). Se calcula sin las UTAM "Sin dato".
+- **Estrato:** ¿las UTAM de un estrato envían trabajadores a UTAM del mismo
+  estrato? (homofilia). Se calcula sin las UTAM "Sin dato".
 - **Bogotá / municipio.**
 - **Distancia de salida:** ¿las UTAM cuyos residentes viajan lejos se conectan con UTAM
   cuyos residentes también viajan lejos?
@@ -655,9 +655,9 @@ data.frame(
 
 ### Matriz de mezcla por estrato (con pesos)
 
-De los viajes que salen de UTAM de cada nivel (filas), qué porcentaje va a UTAM de cada
-nivel (columnas). Si la diagonal es alta, hay homofilia: se trabaja en zonas del mismo
-nivel.
+De los viajes que salen de UTAM de cada estrato (filas), qué porcentaje va a UTAM de cada
+estrato (columnas). Si la diagonal es alta, hay homofilia: se trabaja en zonas del mismo
+estrato.
 
 ```{r mezcla}
 od |>
@@ -673,7 +673,7 @@ od |>
 
 ## Redes por estrato del hogar y por modo: medidas
 
-Las medidas de las redes de cada nivel socioeconómico del hogar y de cada modo de
+Las medidas de las redes de cada estrato del hogar y de cada modo de
 transporte (tablas 3 y 4 de Lotero et al., 2016, más las de distancia y asortatividad) se calculan
 al final, en la sección "Comparación de las redes por estrato y por modo", ya sobre el área
 de estudio.
@@ -716,7 +716,7 @@ grados |> arrange(desc(concentrador)) |>
   termina pareciéndose a la fuerza de entrada. Para identificar **centros de empleo** es
   más directo usar los **viajes que llegan** (fuerza de entrada) o la **autoridad**.
 - **HITS** es sensible a los pesos grandes: el primer concentrador (UTAM28, El Rincón, Suba) tiene 1 y el segundo
-  0,81. Los concentradores son grandes zonas residenciales de nivel bajo (El Rincón,
+  0,81. Los concentradores son grandes zonas residenciales de estrato bajo (El Rincón,
   Tibabuyes, Ismael Perdomo, Bosa Central) y las autoridades, los centros de empleo
   (Chicó Lago, Chapinero, La Sabana, Las Nieves). Aun así, los puntajes se leen como
   orden aproximado, no como magnitudes.
@@ -1031,7 +1031,7 @@ knitr::kable(top_salida, caption = "UTAM que más trabajadores envían (fuerza d
              format.args = list(big.mark = ".", decimal.mark = ","))
 ```
 
-Grado y fuerza por nivel de la UTAM, asortatividad y matriz de mezcla, en el área de
+Grado y fuerza por estrato de la UTAM, asortatividad y matriz de mezcla, en el área de
 estudio:
 
 ```{r medidas-area-nivel}
@@ -1074,7 +1074,7 @@ od |>
 que reciben trabajadores de casi toda la ciudad, pero ninguna envía trabajadores a casi
 toda la ciudad. El empleo se concentra en pocas UTAM y los lugares de residencia están
 repartidos. Las UTAM que más reciben están en el centro y el centro-norte; las que más
-envían son grandes zonas residenciales de nivel bajo en la periferia.
+envían son grandes zonas residenciales de estrato bajo en la periferia.
 
 ## Centralidad de los vértices (área de estudio)
 
@@ -1222,9 +1222,9 @@ for (v in c("pagerank", "autoridad", "hub", "inter"))
   PageRank bajo). Teusaquillo recibe trabajadores repartidos por toda la ciudad, incluidas
   UTAM que también son destinos. PageRank premia a quien recibe de UTAM importantes.
 - **HITS separa los dos papeles de la red**: las autoridades son los centros de empleo y
-  los hubs, las grandes zonas residenciales de nivel bajo que envían trabajadores a esos
+  los hubs, las grandes zonas residenciales de estrato bajo que envían trabajadores a esos
   centros (El Rincón, Tibabuyes, Ismael Perdomo, Bosa Central, Castilla, El Lucero). La
-  autoridad media del nivel alto es más de tres veces la del nivel bajo, y el hub medio,
+  autoridad media del estrato alto es más de tres veces la del estrato bajo, y el hub medio,
   al revés. La correlación entre hub y autoridad es casi nula (0,21): las UTAM que envían
   y las que reciben son distintas.
 - **Intermediación**: las UTAM más altas (Zona Industrial, La Sabana, Puente Aranda,
@@ -1369,12 +1369,12 @@ legend("bottomleft", legend = c("Bogotá", "Municipio"), pt.bg = paleta[c("inten
 
 ## Redes por estrato del hogar (como en Lotero et al., 2016)
 
-Cada figura es la red con los viajes de los hogares de un nivel: bajo (estratos 1-2),
-medio (3-4), alto (5-6) y municipios. Aquí el nivel es el **estrato del hogar que hace el
-viaje**. El grado se calcula dentro de la red de cada nivel. Como en la red completa, se
-hace una figura por nivel con el **grado de entrada** y otra con el **grado de salida**
+Cada figura es la red con los viajes de los hogares de un estrato: bajo (estratos 1-2),
+medio (3-4), alto (5-6) y municipios. Aquí el estrato es el **estrato del hogar que hace el
+viaje**. El grado se calcula dentro de la red de cada estrato. Como en la red completa, se
+hace una figura por estrato con el **grado de entrada** y otra con el **grado de salida**
 como tamaño del nodo, y el color es el rango de viajes que llegan o salen. Los rangos de
-color son los mismos en los cuatro niveles, para poder compararlos. Las medidas de cada
+color son los mismos en los cuatro estratos, para poder compararlos. Las medidas de cada
 red están en la sección "Comparación de las redes por estrato y por modo". En Lotero et al. (2016), el estrato bajo
 cubría casi toda la ciudad con conexiones poco redundantes y el alto se concentraba en
 pocas zonas.
@@ -1496,7 +1496,7 @@ red_grado_sub(sub_estrato, "Municipio", "out")
 
 ### Mezcla de estratos en cada UTAM
 
-El nivel de una UTAM es el estrato **predominante** de sus hogares, pero una UTAM puede
+El estrato de una UTAM es el estrato **predominante** de sus hogares, pero una UTAM puede
 mezclar hogares muy distintos. Para cada UTAM de Bogotá se miran los estratos de los hogares
 encuestados que viajan desde ella y se calcula el **salto**: estrato más alto menos
 estrato más bajo.
@@ -1578,15 +1578,14 @@ zat |>
 
 **Cómo leerlo.** La mezcla es grande: solo la mitad de las UTAM
 tienen un solo estrato o estratos vecinos, y **más de un tercio (35%) son mixtas**, con un
-27% de los viajes. Es lo esperable: una UTAM junta barrios distintos. Por eso el nivel de
+27% de los viajes. Es lo esperable: una UTAM junta barrios distintos. Por eso el estrato de
 la UTAM (el estrato predominante) es una descripción gruesa, y las medidas que lo usan
-(asortatividad y mezcla por nivel) se deben leer con cuidado. Las redes por estrato, los
-modelos por viaje y el de dos niveles usan el estrato del **hogar**, que no tiene este
+(asortatividad y mezcla por estrato) se deben leer con cuidado. Las redes por estrato usan el estrato del **hogar**, que no tiene este
 problema.
 
 ## Redes por modo de transporte
 
-Igual que por nivel, pero separando los viajes según el **modo principal**: transporte
+Igual que por estrato, pero separando los viajes según el **modo principal**: transporte
 público, auto, moto, bicicleta y a pie (que junta los viajes a pie de más y de menos de
 15 minutos). Se dejan por fuera los modos con muy pocos viajes (taxi, transporte
 especial, informal, escolar y otros, unos 5% de los viajes). Los rangos de color son los
@@ -1739,7 +1738,7 @@ red_dist(aristas_graf |> filter(encuestados >= 3),
 
 ### Red de distancias por estrato y por modo
 
-Las mismas redes de las secciones por nivel y por modo, coloreadas por distancia. Aquí se
+Las mismas redes de las secciones por estrato y por modo, coloreadas por distancia. Aquí se
 dibujan todos los pares de cada red, porque cada una tiene muchas menos aristas que la
 red completa.
 
@@ -1962,22 +1961,9 @@ data.frame(
 - **Grado vs km:** si es positiva, las UTAM que reparten trabajadores entre muchas zonas
   son también las que viajan más lejos.
 
-## Relación entre las dos redes
+## La distancia y la existencia de las conexiones
 
-¿Los pares con más viajes son los más cortos? Si la elasticidad es negativa, el flujo
-cae con la distancia (efecto de gravedad).
-
-```{r dos-redes, fig.width=6, fig.height=4}
-ggplot(od, aes(km, viajes)) +
-  geom_point(alpha = 0.1, size = 0.6) +
-  geom_smooth(method = "loess", colour = paleta[["intenso"]]) +
-  scale_x_log10() + scale_y_log10() +
-  labs(x = "Distancia (km, log)", y = "Viajes expandidos (log)") +
-  theme_minimal()
-
-cor(log(od$km), log(od$viajes), method = "spearman")
-coef(lm(log(viajes) ~ log(km), data = od))   # elasticidad flujo-distancia
-
+```{r dos-redes}
 # ¿La distancia pesa en que exista el par? % de los pares posibles que tienen viajes
 xy_nodos <- coord[V(g_viajes)$name, c("X", "Y")]
 d_todos  <- as.matrix(dist(xy_nodos)) / 1000
@@ -1990,19 +1976,12 @@ data.frame(km = cut(d_todos[fuera], c(0, 2, 5, 10, 20, Inf),
   summarise(pares_posibles = n(), pct_con_viajes = round(100 * mean(existe), 2))
 ```
 
-**Cómo leerlo.** Por UTAM la distancia pesa de dos formas:
-
-- **En si existe el par:** el porcentaje de pares posibles con viajes cae de 83% entre
-  UTAM a menos de 2 km a 16% entre UTAM a más de 20 km.
-- **En el volumen, poco:** entre los pares que sí tienen viajes, la elasticidad es
-  ≈ −0,22: si la distancia se duplica, los viajes del par bajan en promedio un 14%
-  (2^−0,22^ ≈ 0,86): un efecto de gravedad débil.
-
-El efecto de la distancia sigue estando, sobre todo, en la existencia de las conexiones.
+**Cómo leerlo.** El porcentaje de pares posibles con viajes cae de 83% entre
+  UTAM a menos de 2 km a 16% entre UTAM a más de 20 km: la distancia decide, sobre todo, qué conexiones existen.
 
 # Comparación de las redes por estrato y por modo
 
-Para cada red (todos los viajes, cada nivel socioeconómico del hogar y cada modo) se
+Para cada red (todos los viajes, cada estrato del hogar y cada modo) se
 calculan las mismas medidas. La red de distancias de cada grupo tiene los mismos nodos y
 aristas que su red de viajes; solo cambia el peso (km en vez de viajes), así que las dos
 se resumen en una sola tabla.
@@ -2015,7 +1994,7 @@ se resumen en una sola tabla.
 - **Caminos en km:** camino medio y diámetro sumando los km de las aristas (red de
   distancias, el km es el costo).
 - **km por arista y por viaje:** distancia media de los pares, y ponderada por viajes.
-- **Asortatividad:** por grado (salida → entrada y entrada → entrada), por nivel
+- **Asortatividad:** por grado (salida → entrada y entrada → entrada), por estrato
   socioeconómico de la UTAM (sin las "Sin dato") y por distancia de salida de la UTAM
   (¿las zonas cuyos residentes viajan lejos se conectan entre sí?).
 
@@ -2080,8 +2059,8 @@ tabla_subredes <- function(sub) {
 
 ## Por estrato del hogar
 
-Recuerda que aquí el nivel es el del **hogar que viaja**; la asortatividad por nivel usa
-el nivel de la **UTAM**.
+Recuerda que aquí el estrato es el del **hogar que viaja**; la asortatividad por estrato usa
+el estrato de la **UTAM**.
 
 ```{r medidas-subredes-nivel}
 tabla_subredes(sub_estrato)
@@ -2104,7 +2083,7 @@ tan lejos viaja la gente.
 son siempre Bogotá). Por eso no tiene caminos de más de un salto, su reciprocidad y
 transitividad son 0 y algunas asortatividades no se pueden calcular (NaN).
 
-**Cuidado al comparar.** Las redes con menos viajes encuestados (nivel alto, municipios,
+**Cuidado al comparar.** Las redes con menos viajes encuestados (estrato alto, municipios,
 auto, bicicleta, a pie) tienen menos nodos y aristas también porque la muestra es más
 pequeña: una arista existe si al menos un viaje encuestado la recorre. Por eso conviene
 comparar sobre todo las medidas que no dependen tanto del tamaño (km por viaje,
@@ -2113,7 +2092,7 @@ el diámetro y el camino medio.
 
 ## Perfil de cada red y similitud entre redes
 
-Para cada red (por nivel, por modo y por nivel × modo):
+Para cada red (por estrato, por modo y por estrato × modo):
 
 - **Perfil:** tamaño, densidad, grado medio, reciprocidad, transitividad, % de viajes al
   10% de las UTAM que más reciben, km y tiempo medios, y las tres UTAM principales según
@@ -2124,7 +2103,7 @@ Para cada red (por nivel, por modo y por nivel × modo):
 - Las medidas binarias (nodos, aristas, grado, transitividad) crecen con el número de
   encuestados de cada red; la comparación se apoya sobre todo en las medidas pesadas por
   viajes (concentración, km, tiempo) y en la disimilitud.
-- **Nivel × modo:** solo Bogotá y las celdas con al menos 150 viajes encuestados.
+- **Estrato × modo:** solo Bogotá y las celdas con al menos 150 viajes encuestados.
 
 Tiempo medio de un grupo $g$, con $f_v$ el factor de expansión del viaje $v$ y $t_v$ su
 duración: $\bar t_g = \sum_{v \in g} f_v t_v / \sum_{v \in g} f_v$ (igual para los km).
@@ -2281,7 +2260,6 @@ medidas_distancia <- function(v) {
     `Diámetro (km)`          = round(diameter(g, directed = TRUE, unconnected = TRUE), 1),
     `Asortatividad por km`   = round(assortativity(g_k, values = kv[!is.na(kv)],
                                                    directed = TRUE), 2),
-    `Elasticidad viajes-km`  = round(coef(lm(log(viajes) ~ log(km), data = a))[[2]], 2),
     `Tiempo medio (min)`     = round(t_m, 1),
     `Tiempo mediano (min)`   = round(mediana_pond(v$duracion[t_ok], v$fexp_vj[t_ok]), 1),
     `Velocidad (km/h)`       = round(km_m / (t_m / 60), 1))
@@ -2502,7 +2480,7 @@ ggsave(file.path("figuras_latex", "comunidades_mapas.png"), mapas_com,
 ```
 
 **Cómo leerlo.** Louvain parte la ciudad, pero con modularidad baja (0,19 en viajes):
-hay zonas (norte, occidente, sur-centro), no mercados laborales separados. En la red de
+hay zonas (norte, suroriente–centro y suroccidente–centro occidente), no mercados laborales separados. En la red de
 distancias Louvain da grupos más compactos geográficamente, porque el peso 1/km premia los
 pares cercanos.
 
@@ -2716,7 +2694,7 @@ entrada / salida, y otra vez se separan por **papel** y por **número de conexio
 - **Bloques residenciales** (razón < 1: bloques 7, 1, 4 y 3).
   - El **7** (15 UTAM) es la periferia que casi no recibe: Soacha, Mosquera, Funza,
     Madrid, Chía, Cajicá y bordes de Suba. Grado de entrada medio 2.
-  - El **1** (32 UTAM) es el gran bloque dormitorio de nivel bajo: Ciudad Bolívar, Usme,
+  - El **1** (32 UTAM) es el gran bloque dormitorio de estrato bajo: Ciudad Bolívar, Usme,
     Kennedy, Bosa. Envía más de 800.000 viajes y es el más conectado hacia afuera (cada
     UTAM envía a unas 60 UTAM distintas).
   - El **4** (15 UTAM, Suba, Usaquén, Engativá) y el **3** (20 UTAM, Kennedy, Puente
@@ -2877,7 +2855,7 @@ c(utam_origen  = sum(tiempo_origen$encuestados  >= min_encuestados),
   utam_destino = sum(tiempo_destino$encuestados >= min_encuestados))
 ```
 
-Por nivel socioeconómico del hogar y por modo, para tener una referencia:
+Por estrato del hogar y por modo, para tener una referencia:
 
 ```{r tiempo-grupos}
 bind_rows(
@@ -3164,7 +3142,7 @@ data.frame(W = names(moran_w),
 ### Modelo de rezago espacial con cada W
 
 Primero una regresión lineal (MCO) del tiempo promedio de viaje con covariables de la
-UTAM: km promedio del viaje, % en transporte público, % de hogares de nivel bajo y si es un
+UTAM: km promedio del viaje, % en transporte público, % de hogares de estrato bajo y si es un
 municipio. Luego el **modelo de rezago espacial** (SAR): $y = \rho W y + X\beta +
 \varepsilon$. **ρ** mide cuánto depende el tiempo de una UTAM del de sus vecinas, después de
 controlar por las covariables. El modelo con **menor AIC** es el que mejor ajusta.
@@ -3243,7 +3221,7 @@ round(summary(sem[[mejor_sem]])$Coef, 3)
   de Louvain dan I bajas (0,05 y 0,11).
 - **El modelo de MCO** explica mucho (R² ≈ 0,86). Cada km adicional suma
   unos 2,8 minutos, cada punto de % en transporte público unos 0,3 minutos, cada punto de
-  % de hogares de nivel bajo unos 0,06 minutos, y ser un municipio unos 11 minutos.
+  % de hogares de estrato bajo unos 0,06 minutos, y ser un municipio unos 11 minutos.
 - **En el SAR, ρ no es significativo con ninguna de las diez W** (entre 0,06 y 0,37,
   con p de 0,12 a 0,51), y el AIC casi no cambia frente a MCO (817,7 a 819,8, frente a
   818,2). Las covariables ya recogen la dependencia del tiempo de las vecinas.
@@ -3254,708 +3232,130 @@ round(summary(sem[[mejor_sem]])$Coef, 3)
   un poco más (3,4 minutos por km), el % de transporte público igual (0,3) y el efecto de
   ser municipio deja de ser significativo: lo absorbe el error espacial.
 
-## Regresión del tiempo de viaje: la persona y la zona
-
-El modelo SAR de arriba trabaja con **zonas**: sirve para ver si el tiempo de viaje de
-una UTAM depende del de sus vecinas, pero no para hablar de **personas** (eso sería la
-*falacia ecológica*: concluir sobre individuos a partir de promedios de zonas). Para la
-pregunta "¿cuánto más tarda quien usa transporte público, comparado con alguien de su
-mismo estrato que viaja la misma distancia?" se usan los viajes uno por uno.
-
-### Modelo por viaje
-
-Cada fila es un viaje al trabajo; el modo y el nivel del hogar entran como **dummies**:
-
-$$\text{tiempo}_i = \beta_0 + \beta\,\text{modo}_i + \gamma\,\text{nivel}_i + \delta\,\text{km}_i + \varepsilon_i$$
-
-- **Referencias:** modo = **auto**, nivel = **medio (3-4)**. Cada coeficiente es la
-  diferencia en minutos frente a la referencia, **con todo lo demás igual**.
-- **Controlar por nivel** es comparar dentro de cada nivel: el coeficiente del modo ya no
-  mezcla el hecho de que los usuarios del transporte público son sobre todo de nivel bajo
-  y viven más lejos.
-- Se pondera con el factor de expansión. Los errores estándar se agrupan por UTAM de
-  origen (*cluster*), porque los viajes de una misma UTAM no son independientes.
-
-```{r reg-viaje}
-library(sandwich)
-library(lmtest)
-
-viajes_modelo <- trabajo |>
-  filter(!is.na(modo_tte), !is.na(grupo), !is.na(duracion_min), !is.na(fexp_vj)) |>
-  mutate(km    = dist_km(zat_ori_base, zat_des),
-         modo  = relevel(factor(modo_tte), ref = "Auto"),
-         nivel = relevel(factor(grupo),    ref = "Medio (3-4)"),
-         peso  = fexp_vj / mean(fexp_vj))          # pesos normalizados (media 1)
-nrow(viajes_modelo)
-
-# Comparación sin controlar: transporte público frente a auto
-viajes_modelo |>
-  filter(modo %in% c("Auto", "Transporte público")) |>
-  group_by(nivel, modo) |>
-  summarise(tiempo = round(weighted.mean(duracion_min, fexp_vj), 1), .groups = "drop") |>
-  tidyr::pivot_wider(names_from = modo, values_from = tiempo) |>
-  mutate(diferencia = `Transporte público` - Auto)
-
-m_viaje <- lm(duracion_min ~ modo + nivel + km, data = viajes_modelo, weights = peso)
-coeftest(m_viaje, vcov = vcovCL(m_viaje, cluster = ~ zat_ori_base))
-c(R2 = round(summary(m_viaje)$r.squared, 3))
-```
-
-**¿El castigo del transporte público es igual en todos los niveles?** Se agrega la
-interacción modo × nivel, que deja a cada nivel tener su propia diferencia entre modos:
-
-```{r reg-viaje-interaccion}
-m_inter <- lm(duracion_min ~ modo * nivel + km, data = viajes_modelo, weights = peso)
-anova(m_viaje, m_inter)        # ¿la interacción mejora el modelo?
-
-# Minutos de más del transporte público frente al auto, en cada estrato (a igual distancia)
-b <- coef(m_inter)
-V <- vcovCL(m_inter, cluster = ~ zat_ori_base)
-efecto_tp <- lapply(levels(viajes_modelo$nivel), function(l) {
-  terminos <- c("modoTransporte público",
-                if (l != "Medio (3-4)") paste0("modoTransporte público:nivel", l))
-  est <- sum(b[terminos]); ee <- sqrt(sum(V[terminos, terminos]))
-  data.frame(nivel = l, minutos = round(est, 1),
-             ic_inf = round(est - 1.96 * ee, 1), ic_sup = round(est + 1.96 * ee, 1))
-})
-do.call(rbind, efecto_tp)
-```
-
-### Modelo de dos niveles: la persona dentro de su zona
-
-Los viajes están **dentro** de UTAM. El modelo de dos niveles usa al mismo tiempo las
-características de la persona (nivel 1) y las de su UTAM (nivel 2):
-
-$$\text{tiempo}_{ij} = \underbrace{\beta_1\,\text{modo}_{ij} + \beta_2\,\text{nivel}_{ij} + \beta_3\,\text{km}_{ij}}_{\text{persona } i} + \underbrace{\beta_4\,\%\text{TP}_j + \theta\,(W\,\overline{\text{tiempo}})_j}_{\text{su UTAM } j} + u_j + \varepsilon_{ij}$$
-
-- **β₁ (efecto individual):** cuánto más tarda quien usa transporte público frente a
-  alguien de su misma UTAM que va en auto.
-- **β₄ (efecto de contexto):** si vivir en una UTAM donde mucha gente usa transporte
-  público suma minutos, aunque uno vaya en otro modo (congestión, peores vías).
-- **θ (efecto espacial):** el tiempo promedio de las UTAM vecinas, calculado con la **W
-  geográfica** ($W\,\overline{\text{tiempo}}$). Por aquí entra W: si vivir rodeado de zonas
-  con viajes largos suma minutos, con todo lo demás igual.
-- **u_j:** efecto propio de cada UTAM, lo que comparten todos sus residentes y no está en
-  las variables. Hace que los viajes de una misma UTAM no se traten como independientes.
-
-Se usan los viajes de las UTAM de origen que están en W (al menos 5 viajes encuestados).
-
-```{r reg-dos-niveles}
-library(lme4)
-
-contexto_zat <- datos_w |>
-  transmute(zat_ori_base = ZAT,
-            pct_tp_zat   = pct_tp,
-            w_tiempo     = lag.listw(W_geo, tiempo_medio))   # tiempo promedio de las vecinas
-
-viajes_2n <- viajes_modelo |>
-  inner_join(contexto_zat, by = "zat_ori_base")
-c(viajes = nrow(viajes_2n), utam = n_distinct(viajes_2n$zat_ori_base))
-
-# Modelo vacío: ¿qué parte de la variación del tiempo está entre UTAM?
-m_nulo <- lmer(duracion_min ~ 1 + (1 | zat_ori_base), data = viajes_2n, weights = peso)
-vc <- as.data.frame(VarCorr(m_nulo))
-c(ICC = round(vc$vcov[1] / sum(vc$vcov), 3))
-
-m_2n <- lmer(duracion_min ~ modo + nivel + km +                 # nivel 1: la persona
-               pct_tp_zat + w_tiempo +                        # nivel 2: su UTAM
-               (1 | zat_ori_base),
-             data = viajes_2n, weights = peso)
-
-fijos <- summary(m_2n)$coefficients
-data.frame(variable = rownames(fijos),
-           coef  = round(fijos[, "Estimate"], 2),
-           ee    = round(fijos[, "Std. Error"], 2),
-           t     = round(fijos[, "t value"], 1),
-           p_aprox = signif(2 * pnorm(-abs(fijos[, "t value"])), 2),
-           row.names = NULL)
-
-vc2 <- as.data.frame(VarCorr(m_2n))
-c(var_entre_zat_nulo = round(vc$vcov[1], 1), var_entre_zat_modelo = round(vc2$vcov[1], 1),
-  pct_explicada = round(100 * (1 - vc2$vcov[1] / vc$vcov[1]), 1))
-```
-
-El **ICC** (correlación intraclase) del modelo vacío dice qué parte de la variación del
-tiempo de viaje se debe a la UTAM donde se vive; el resto es diferencia entre personas de
-una misma UTAM. La última línea dice cuánto de esa variación entre UTAM explican las
-variables del modelo. Las *p* son aproximadas (normal), porque `lme4` no las calcula.
-
-(El ser de un municipio ya entra en el nivel 1, con la categoría "Municipio" del nivel
-del hogar, así que no se repite en el nivel 2.)
-
-**¿Cambia el resultado con otra W?** El modelo de arriba usa la W kNN 6. Se vuelve a
-ajustar con cada una de las W (con máxima verosimilitud, para comparar el AIC):
-
-```{r reg-dos-niveles-w}
-comparar_w_2n <- lapply(names(lista_w), function(nombre) {
-  ctx <- datos_w |>
-    transmute(zat_ori_base = ZAT, pct_tp_zat = pct_tp,
-              w_tiempo = lag.listw(lista_w[[nombre]], tiempo_medio, zero.policy = TRUE))
-  d <- viajes_modelo |> inner_join(ctx, by = "zat_ori_base")
-  m <- lmer(duracion_min ~ modo + nivel + km + pct_tp_zat + w_tiempo + (1 | zat_ori_base),
-            data = d, weights = peso, REML = FALSE)
-  cf <- summary(m)$coefficients
-  data.frame(W = nombre,
-             coef_W  = round(cf["w_tiempo", "Estimate"], 3),
-             ee_W    = round(cf["w_tiempo", "Std. Error"], 3),
-             p_W     = signif(2 * pnorm(-abs(cf["w_tiempo", "t value"])), 2),
-             coef_pct_tp = round(cf["pct_tp_zat", "Estimate"], 3),
-             coef_TP = round(cf["modoTransporte público", "Estimate"], 2),
-             AIC     = round(AIC(m), 1))
-})
-do.call(rbind, comparar_w_2n)
-```
-
-**Cómo leerlo.** Con las cuatro W geográficas el resultado es el mismo: el coeficiente de
-W está entre 0,12 y 0,14 y es significativo (p entre 0,01 y 0,03); queen es la de menor
-AIC, pero las diferencias son de 1 o 2 puntos, es decir, ninguna. Con la W de **flujos**
-el coeficiente es negativo y no significativo: el tiempo de las UTAM con las que se
-intercambian trabajadores no dice nada. Con la W de la **red de distancias** sale
-significativo (0,31), pero con un error estándar casi tres veces mayor. El efecto del
-transporte público (≈ 17 minutos) y el del % de transporte público de la UTAM (≈ 0,1) no
-cambian con ninguna W.
-
-### ¿Agregan valor los grupos de la red?
-
-Las comunidades de Louvain y los bloques del SBM de Bernoulli resumen la
-estructura de la red de viajes. Si esa estructura dice algo sobre el tiempo de viaje que
-no esté ya en el modo, el nivel, la distancia y la W geográfica, agregar el grupo de la UTAM
-de **origen** y el de la UTAM de **destino** al modelo de dos niveles debería mejorarlo.
-Se comparan con máxima verosimilitud (no REML), para que el AIC y el BIC sean
-comparables. Para cada grupo, la referencia es el más grande.
-
-```{r reg-grupos-red}
-grupo_de <- function(col, nodo) {
-  g <- factor(grados[[col]][match(nodo, grados$ZAT)])
-  relevel(g, ref = names(which.max(table(g))))
-}
-viajes_2n <- viajes_2n |>
-  mutate(sbm_ori = grupo_de("bloque",  zat_ori), sbm_des = grupo_de("bloque",  zat_des),
-         lv_ori  = grupo_de("louvain", zat_ori), lv_des  = grupo_de("louvain", zat_des))
-
-f_base <- duracion_min ~ modo + nivel + km + pct_tp_zat + w_tiempo + (1 | zat_ori_base)
-formulas_grupos <- list(
-  "Sin grupos"                  = f_base,
-  "+ SBM (origen y destino)"    = update(f_base, . ~ . + sbm_ori + sbm_des),
-  "+ Louvain (origen y destino)"= update(f_base, . ~ . + lv_ori + lv_des))
-
-do.call(rbind, lapply(names(formulas_grupos), function(n) {
-  m  <- lmer(formulas_grupos[[n]], data = viajes_2n, weights = peso, REML = FALSE)
-  vz <- as.data.frame(VarCorr(m))$vcov
-  fx <- fixef(m)
-  data.frame(modelo = n, parametros = attr(logLik(m), "df"),
-             AIC = round(AIC(m), 1), BIC = round(BIC(m), 1),
-             var_entre_zat = round(vz[1], 1),
-             coef_TP = round(fx[["modoTransporte público"]], 2),
-             coef_W  = round(fx[["w_tiempo"]], 3))
-}))
-```
-
-**Cómo leerlo.** Los grupos de la red aportan **algo**, y el
-resultado depende del criterio:
-
-- **AIC:** baja con los dos. Baja más con el SBM (unos 80 puntos) que con Louvain (unos
-  46).
-- **BIC**, que castiga más los parámetros de sobra: solo **Louvain lo mejora** (152.740
-  frente a 152.756), con apenas 4 coeficientes nuevos. El SBM lo empeora un poco.
-- **La variación entre UTAM** baja de 17,6 a 13–15 con el SBM y Louvain.
-- **El coeficiente del transporte público no se mueve** (≈ 17 minutos): el resultado
-  principal es robusto.
-- **El coeficiente de la W geográfica casi desaparece** (de 0,12 a 0,07 con el SBM, 0,04
-  con Louvain). Los grupos de la red y la W cuentan **lo mismo**: en
-  qué parte de la ciudad está la UTAM. Con los grupos en el modelo, el tiempo de las
-  vecinas ya no agrega nada.
-
-Es coherente con el resto del documento: la información de la red que importa para el
-tiempo de viaje es, sobre todo, **geográfica** (dónde se vive y adónde se va). Por UTAM,
-las comunidades de Louvain (norte, occidente, sur-centro) resumen esa geografía con muy
-pocos parámetros, y por eso son las que mejor equilibran ajuste y simplicidad.
-
-#### ¿El aporte del SBM viene del origen o del destino?
-
-El SBM entra por dos lados: el bloque de la UTAM donde **vive** la persona (origen) y el de
-la UTAM donde **trabaja** (destino). La W geográfica solo mira el origen, así que el
-destino es información nueva. Se ajusta el modelo con cada parte por separado:
-
-```{r reg-sbm-origen-destino}
-formulas_sbm <- list(
-  "Sin SBM"           = f_base,
-  "+ SBM origen"      = update(f_base, . ~ . + sbm_ori),
-  "+ SBM destino"     = update(f_base, . ~ . + sbm_des),
-  "+ SBM ambos"       = update(f_base, . ~ . + sbm_ori + sbm_des))
-
-modelos_sbm <- lapply(formulas_sbm, function(f)
-  lmer(f, data = viajes_2n, weights = peso, REML = FALSE))
-
-do.call(rbind, lapply(names(modelos_sbm), function(n) {
-  m  <- modelos_sbm[[n]]
-  cf <- summary(m)$coefficients
-  data.frame(modelo = n, parametros = attr(logLik(m), "df"),
-             AIC = round(AIC(m), 1), BIC = round(BIC(m), 1),
-             var_entre_utam = round(as.data.frame(VarCorr(m))$vcov[1], 1),
-             coef_TP = round(cf["modoTransporte público", "Estimate"], 2),
-             coef_W  = round(cf["w_tiempo", "Estimate"], 3),
-             p_W     = signif(2 * pnorm(-abs(cf["w_tiempo", "t value"])), 2))
-}))
-
-# Minutos de más (o de menos) según el bloque de destino, frente al bloque de destino de
-# referencia (el que más viajes recibe), con todo lo demás igual
-cf_des <- summary(modelos_sbm[["+ SBM destino"]])$coefficients
-cf_des <- cf_des[grepl("^sbm_des", rownames(cf_des)), , drop = FALSE]
-c(referencia = levels(viajes_2n$sbm_des)[1])
-data.frame(bloque_destino = sub("sbm_des", "", rownames(cf_des)),
-           razon_entrada_salida = perfil_sbm$entrada_salida[match(sub("sbm_des", "", rownames(cf_des)),
-                                                                   perfil_sbm$grupo)],
-           minutos = round(cf_des[, "Estimate"], 1),
-           ee      = round(cf_des[, "Std. Error"], 1),
-           p_aprox = signif(2 * pnorm(-abs(cf_des[, "t value"])), 2),
-           row.names = NULL) |>
-  arrange(razon_entrada_salida)
-
-# Todos los coeficientes del modelo con el bloque de destino (el de menor BIC)
-cf_todo <- summary(modelos_sbm[["+ SBM destino"]])$coefficients
-data.frame(variable = rownames(cf_todo),
-           coef  = round(cf_todo[, "Estimate"], 2),
-           ee    = round(cf_todo[, "Std. Error"], 2),
-           p_aprox = signif(2 * pnorm(-abs(cf_todo[, "t value"])), 2),
-           row.names = NULL)
-vz <- as.data.frame(VarCorr(modelos_sbm[["+ SBM destino"]]))
-c(var_entre_utam = round(vz$vcov[1], 1), var_residual = round(vz$vcov[2], 1),
-  de_entre_utam = round(sqrt(vz$vcov[1]), 1), de_residual = round(sqrt(vz$vcov[2]), 1))
-```
-
-**Cómo leerlo.** La mejora del SBM viene casi toda del **destino**:
-
-- **SBM de origen:** casi no mejora el AIC (−2,5) y empeora el BIC (+43). Lo que hace es
-  quitarle el lugar a la W: su coeficiente baja de 0,12 a 0,05 y deja de ser significativo.
-  El bloque de origen y la W geográfica dicen **lo mismo** (en qué parte de la ciudad se
-  vive), así que sobra uno de los dos.
-- **SBM de destino:** baja el AIC 71 puntos y **también el BIC (−25)**. Es el modelo con
-  menor BIC de todos los que se probaron, incluido el de Louvain (152.730 frente a
-  152.740). Y la W **sigue siendo significativa** (0,15, p = 0,01): el destino es
-  información nueva, que la W no tiene.
-- **Los dos juntos** no mejoran al de solo destino por BIC: el origen sobra.
-
-Con el mismo modo, nivel, distancia y zona de residencia, el tiempo de viaje cambia según
-**el tipo de zona donde se trabaja** (frente al bloque 6, el corredor de empleo del norte y
-el occidente):
-
-- **Bloque 7** (la periferia que casi no recibe empleo; como destino solo cuentan sus
-  UTAM de Bogotá, en los bordes de la ciudad): **unos 10 minutos más**. Son destinos mal
-  conectados.
-- **Bloque 5** (el núcleo del empleo: Chicó Lago, Chapinero, Los Mártires): **unos 4
-  minutos menos**. A igual distancia, llegar al centro es más rápido, probablemente porque
-  es donde convergen las troncales de TransMilenio y las vías principales.
-- **Bloques 1, 4 y 3** (zonas residenciales que también reciben algo de empleo): de 2 a 6
-  minutos menos. Son trabajos locales, en zonas sin tanta congestión de llegada.
-
-Este es el aporte de la red que no es solo geografía del lugar de residencia: el **papel**
-de la zona de trabajo dentro de la red (núcleo de empleo, empleo secundario, borde) dice
-algo del tiempo de viaje que la distancia no dice.
-
-#### Cómo leer los coeficientes del modelo
-
-Se toma el modelo con menor BIC: dos niveles, con la W geográfica y el bloque del SBM de
-la UTAM de destino (la tabla completa está arriba).
-
-**La idea general.** Cada coeficiente dice **cuántos minutos más (o menos) dura el viaje
-al trabajo** cuando cambia esa variable y **todo lo demás queda igual**. Los efectos se
-suman. La **persona de referencia** va en **auto**, es de **nivel medio (3-4)** y trabaja en
-una UTAM del **bloque 6** (el corredor de empleo del norte y el occidente); cada categoría
-se compara con ella.
-
-**Nivel 1: la persona y su viaje**
-
-| Variable | Coef. | Cómo se lee |
-|---|---|---|
-| Transporte público | +16,9 | Frente a alguien de la misma UTAM, mismo nivel y misma distancia que va en auto, tarda unos 17 minutos más |
-| Moto | −9,9 | Unos 10 minutos menos que el auto |
-| Bicicleta | −10,5 | Unos 10 minutos menos que el auto, a igual distancia |
-| A pie | −16,5 | Unos 16 minutos menos: son viajes cortos y la distancia ya está controlada |
-| Nivel bajo (1-2) | +4,4 | Con el mismo modo y la misma distancia, unos 4 minutos más que el nivel medio |
-| Nivel alto (5-6) | −2,9 | Unos 3 minutos menos, solo marginalmente significativo (p ≈ 0,06) |
-| Municipio | +6,7 | Unos 7 minutos más, además de lo que suma su distancia |
-| km | +2,5 | Cada km en línea recta suma unos 2,5 minutos |
-
-**Nivel 2: la UTAM donde vive**
-
-| Variable | Coef. | Cómo se lee |
-|---|---|---|
-| % de transporte público de la UTAM | +0,11 | 10 puntos más de uso de transporte público en la UTAM suman cerca de 1 minuto, **aunque la persona vaya en otro modo**: efecto del entorno (congestión, oferta) |
-| W (tiempo de las UTAM vecinas) | +0,15 | Si las UTAM vecinas tardan en promedio 10 minutos más, el viaje dura 1,5 minutos más: las zonas cercanas comparten algo (vías, acceso a troncales) que el modelo no mide |
-
-**La UTAM donde trabaja** (bloque del SBM de destino, frente al bloque 6)
-
-| Bloque de destino | Coef. | Cómo se lee |
-|---|---|---|
-| 7, bordes que casi no reciben empleo | +9,7 | Unos 10 minutos más a igual distancia: destinos mal conectados |
-| 5, núcleo de empleo (Chicó Lago, Chapinero, Los Mártires) | −3,9 | Unos 4 minutos menos: llegar al centro es más rápido por km |
-| 1, 4 y 3, residenciales con algo de empleo | −6,1 a −1,9 | Trabajos locales, con menos congestión de llegada |
-| 2, empleo intermedio | +1,6 | No significativo |
-
-**El intercepto (24,3)** no se interpreta solo: sería una persona en auto, de nivel medio,
-con un viaje de 0 km, en una UTAM con 0% de transporte público y vecinas con tiempo 0, algo
-que no existe. Es solo el punto de partida para sumar.
-
-**Un ejemplo.** Una persona de **nivel bajo** que va en **transporte público**, recorre
-**10 km**, vive en una UTAM con **60%** de uso de transporte público rodeada de UTAM que
-tardan **70 minutos**, y trabaja en el **núcleo de empleo**:
-
-$$24{,}3 + 16{,}9 + 4{,}4 + 2{,}5 \times 10 + 0{,}11 \times 60 + 0{,}15 \times 70 - 3{,}9 \approx 84 \text{ minutos}$$
-
-La misma persona en auto: 84 − 16,9 ≈ **67 minutos**.
-
-**La parte aleatoria.**
-
-- **Desviación estándar entre UTAM ≈ 4,3 minutos:** después de las variables, una UTAM
-  típica queda unos ±4 minutos por encima o por debajo de lo que predice el modelo. Es lo
-  propio de la zona.
-- **Desviación estándar residual ≈ 31 minutos:** lo que el modelo no explica es, sobre
-  todo, diferencia **entre personas** (horario, ruta, transbordos, redondeo de la
-  duración). El modelo explica muy bien las diferencias entre zonas, pero mucho menos el
-  viaje de cada persona.
-
-**Cuidados.**
-
-- Son **asociaciones, no causas**: "+17 minutos por usar transporte público" no significa
-  que alguien ahorre 17 minutos si cambia de modo; quien usa auto puede diferir en cosas que
-  no se miden.
-- El efecto del transporte público es un **promedio**: con la interacción modo × nivel es
-  mayor en el nivel bajo (+23,5 minutos) que en el medio y el alto (unos +14).
-- Los **km son en línea recta** entre los puntos de las UTAM: subestiman el recorrido real.
-- Las ***p* son aproximadas** (con la normal), porque `lme4` no las calcula.
-
-### Más preguntas a los modelos
-
-#### ¿Cuánto de la brecha por estrato queda después de los controles?
-
-Se parte de la diferencia simple de tiempo frente al nivel alto y se agregan los controles
-uno por uno: primero la distancia, luego el modo, y al final la UTAM de origen (efectos
-fijos: se compara solo a personas que viven en la misma UTAM). Lo que baja en cada paso es
-la parte de la brecha que se debe a ese factor.
-
-```{r brecha-estrato}
-vm <- viajes_modelo |> mutate(nivel_a = relevel(nivel, ref = "Alto (5-6)"))
-pasos <- list(
-  "Simple"                 = lm(duracion_min ~ nivel_a,              data = vm, weights = peso),
-  "+ km"                   = lm(duracion_min ~ nivel_a + km,         data = vm, weights = peso),
-  "+ km + modo"            = lm(duracion_min ~ nivel_a + km + modo,  data = vm, weights = peso),
-  "+ km + modo + UTAM"     = lm(duracion_min ~ nivel_a + km + modo + factor(zat_ori_base),
-                                data = vm, weights = peso))
-brecha <- do.call(rbind, lapply(names(pasos), function(n) {
-  b <- coef(pasos[[n]])
-  data.frame(modelo = n,
-             medio_vs_alto     = round(b[["nivel_aMedio (3-4)"]], 1),
-             bajo_vs_alto      = round(b[["nivel_aBajo (1-2)"]], 1),
-             municipio_vs_alto = round(b[["nivel_aMunicipio"]], 1))
-}))
-brecha
-```
-
-**Cómo leerlo.** El nivel bajo tarda 19,8 minutos más que el alto. A igual distancia la
-diferencia baja a 15,1, al agregar el modo casi no cambia (14,4) y dentro de la misma UTAM
-de origen queda en **5,9 minutos**. Unos dos tercios de la brecha se deben a **dónde se
-vive** (los km y la UTAM), y un tercio queda sin explicar por estas variables. El orden de
-los controles importa: el modo ya entra después de los km. Para los municipios el último
-paso no se interpreta, porque el nivel "Municipio" coincide casi siempre con la UTAM de
-origen.
-
-
-#### ¿El castigo del transporte público es un costo fijo o crece con la distancia?
-
-Si el transporte público solo sumara un costo fijo (caminar a la estación, esperar), su
-diferencia con el auto sería la misma a 2 y a 20 km. Si es más lento en movimiento, la
-diferencia crece con los km. Se deja que cada modo tenga su propia pendiente:
-
-$$\text{tiempo}_i = \beta_0 + \beta\,\text{modo}_i + \gamma\,\text{nivel}_i + \delta\,\text{km}_i + \eta\,(\text{modo}_i \times \text{km}_i) + \varepsilon_i$$
-
-```{r modo-km}
-m_km <- lm(duracion_min ~ modo * km + nivel, data = viajes_modelo, weights = peso)
-V_km <- vcovCL(m_km, cluster = ~ zat_ori_base)
-anova(m_viaje, m_km)            # ¿las pendientes por modo mejoran el modelo?
-
-# Minutos por km de cada modo (y velocidad marginal implícita en línea recta)
-b_km <- coef(m_km)
-pend <- do.call(rbind, lapply(levels(viajes_modelo$modo), function(m) {
-  t <- c("km", if (m != "Auto") paste0("modo", m, ":km"))
-  est <- sum(b_km[t]); ee <- sqrt(sum(V_km[t, t]))
-  base <- if (m == "Auto") 0 else b_km[[paste0("modo", m)]]
-  data.frame(modo = m, costo_fijo_vs_auto = round(base, 1),
-             min_por_km = round(est, 2), ee = round(ee, 2),
-             km_h = round(60 / est, 1))
-}))
-pend
-
-# Diferencia transporte público − auto según la distancia
-t_tp <- c("modoTransporte público", "modoTransporte público:km")
-do.call(rbind, lapply(c(2, 5, 10, 15, 20, 25), function(d) {
-  x <- c(1, d); est <- sum(b_km[t_tp] * x)
-  ee <- sqrt(drop(t(x) %*% V_km[t_tp, t_tp] %*% x))
-  data.frame(km = d, minutos = round(est, 1),
-             ic_inf = round(est - 1.96 * ee, 1), ic_sup = round(est + 1.96 * ee, 1))
-}))
-
-# Equivalencia en km del castigo promedio del transporte público (modelo sin interacción)
-c(km_equivalentes = round(coef(m_viaje)[["modoTransporte público"]] / coef(m_viaje)[["km"]], 1))
-```
-
-**Cómo leerlo.**
-
-- Las pendientes por modo mejoran el modelo (F = 14,4; p < 0,001).
-- **El castigo del transporte público es sobre todo un costo fijo.** Arranca con unos 20
-  minutos más que el auto y, por km, el transporte público no es más lento: 2,7 minutos
-  por km frente a 3,1 del auto. Por eso la diferencia baja con la distancia: 19 minutos a
-  2 km y 12 a 20 km. Apunta al acceso, la espera y los transbordos; la encuesta registra el tiempo de
-  espera, y comprobarlo queda como trabajo futuro.
-- **El auto es el modo más lento por km** (unos 19 km/h en línea recta); la moto, el más
-  rápido de los motorizados (26 km/h). Es la congestión. La pendiente de la caminata no
-  se interpreta: casi no hay viajes a pie largos.
-- En promedio, los 17 minutos del transporte público equivalen a vivir **6,7 km más
-  lejos**.
-
-
-#### ¿Quién hace viajes de más de hora y media?
-
-El promedio esconde la cola. Se estima la probabilidad de que un viaje dure **más de 90
-minutos** con una regresión logística (ponderada, errores agrupados por UTAM):
-
-```{r viajes-largos}
-viajes_modelo <- viajes_modelo |> mutate(largo = as.numeric(duracion_min > 90))
-
-# Porcentaje de viajes de más de 90 minutos por estrato y modo (sin controles)
-viajes_modelo |>
-  filter(modo %in% c("Auto", "Transporte público")) |>
-  group_by(nivel, modo) |>
-  summarise(pct_mas_90 = round(100 * weighted.mean(largo, fexp_vj), 1), .groups = "drop") |>
-  tidyr::pivot_wider(names_from = modo, values_from = pct_mas_90) |>
-  left_join(viajes_modelo |> group_by(nivel) |>
-              summarise(Todos = round(100 * weighted.mean(largo, fexp_vj), 1)),
-            by = "nivel")
-
-m_largo <- glm(largo ~ modo + nivel + km, family = quasibinomial,
-               data = viajes_modelo, weights = peso)
-cf_largo <- coeftest(m_largo, vcov = vcovCL(m_largo, cluster = ~ zat_ori_base))
-data.frame(variable   = rownames(cf_largo),
-           razon_odds = round(exp(cf_largo[, 1]), 2),
-           p          = signif(cf_largo[, 4], 2), row.names = NULL)
-
-# Probabilidad predicha a la misma distancia (la media ponderada de km)
-km_ref <- weighted.mean(viajes_modelo$km, viajes_modelo$fexp_vj)
-nd <- expand.grid(nivel = levels(viajes_modelo$nivel),
-                  modo  = c("Auto", "Transporte público"), km = km_ref)
-nd$prob <- round(100 * predict(m_largo, newdata = nd, type = "response"), 1)
-c(km_referencia = round(km_ref, 1))
-tidyr::pivot_wider(nd[, c("nivel", "modo", "prob")], names_from = modo, values_from = prob)
-```
-
-**Cómo leerlo.** El 22 % de los viajes del nivel bajo dura más de hora y media, frente al
-4 % del nivel alto; en transporte público, el 36 % del nivel bajo. A la misma distancia
-(7,7 km), la probabilidad es de 28 % para el nivel bajo en transporte público y de 3 % para
-el nivel alto en auto: unas diez veces más. El transporte público multiplica por 2,5 las
-chances de un viaje largo y ser de nivel bajo, por 1,9.
-
-
-#### Dos personas típicas
-
-Con el modelo con interacción modo × nivel se predice el tiempo de una persona de nivel
-bajo que va en transporte público y de una de nivel alto que va en auto, cada una a la
-distancia promedio de su grupo. Los dos perfiles intermedios cambian una sola cosa: el modo
-o la distancia.
-
-```{r perfiles}
-km_grupo <- viajes_modelo |>
-  group_by(nivel, modo) |>
-  summarise(km = weighted.mean(km, fexp_vj), .groups = "drop")
-km_bajo_tp   <- km_grupo$km[km_grupo$nivel == "Bajo (1-2)" & km_grupo$modo == "Transporte público"]
-km_alto_auto <- km_grupo$km[km_grupo$nivel == "Alto (5-6)" & km_grupo$modo == "Auto"]
-
-perfiles <- data.frame(
-  perfil = c("Bajo, transporte público, su distancia",
-             "Bajo, auto, la misma distancia",
-             "Bajo, transporte público, distancia del alto en auto",
-             "Alto, auto, su distancia"),
-  nivel  = c("Bajo (1-2)", "Bajo (1-2)", "Bajo (1-2)", "Alto (5-6)"),
-  modo   = c("Transporte público", "Auto", "Transporte público", "Auto"),
-  km     = c(km_bajo_tp, km_bajo_tp, km_alto_auto, km_alto_auto))
-perfiles$nivel <- factor(perfiles$nivel, levels = levels(viajes_modelo$nivel))
-perfiles$modo  <- factor(perfiles$modo,  levels = levels(viajes_modelo$modo))
-
-X <- model.matrix(delete.response(terms(m_inter)), perfiles, xlev = m_inter$xlevels)
-V_int <- vcovCL(m_inter, cluster = ~ zat_ori_base)
-est <- drop(X %*% coef(m_inter)); ee <- sqrt(diag(X %*% V_int %*% t(X)))
-data.frame(perfil = perfiles$perfil, km = round(perfiles$km, 1),
-           minutos = round(est, 1),
-           ic_inf = round(est - 1.96 * ee, 1), ic_sup = round(est + 1.96 * ee, 1))
-```
-
-**Cómo leerlo.** Entre la persona típica de nivel bajo en transporte público (86 minutos a
-9,8 km) y la de nivel alto en auto (44 minutos a 6,7 km) hay 41,5 minutos. Si la primera
-fuera en auto, ahorraría 23,5 (el **modo**, 57 %); si viviera a la distancia de la segunda,
-8,2 (la **distancia**, 20 %); los 9,8 restantes (24 %) son la diferencia entre niveles con
-el mismo modo y la misma distancia.
-
-
-### Qué dicen los modelos
-
-**Modelo por viaje.**
-
-- Sin controlar, el transporte público tarda unos 27 minutos más que el auto. Al
-  comparar dentro de cada nivel y a igual distancia, la diferencia baja a **17 minutos**:
-  el resto se debía a quién usa cada modo (sobre todo hogares de nivel bajo que viven
-  lejos).
-- A igual modo y distancia, los hogares de **nivel bajo tardan unos 7 minutos más** que
-  los de nivel medio, y los de **nivel alto unos 8 menos**.
-- **La interacción es significativa:** el transporte público castiga más a los hogares
-  de **nivel bajo (+23,5 minutos frente al auto)** que a los de nivel medio o alto (unos
-  +14). Quienes más dependen del transporte público son quienes más tiempo pierden en él.
-
-**Modelo de dos niveles.**
-
-- **ICC ≈ 0,16:** cerca del 16% de la variación del tiempo de viaje se debe a la UTAM
-  donde se vive; el 84% es diferencia entre personas de una misma UTAM.
-- **Efecto individual:** dentro de la misma UTAM, usar transporte público suma unos
-  **17 minutos** frente al auto, igual que en el modelo por viaje.
-- **Efecto de contexto (% de transporte público de la UTAM):** **significativo**, aunque
-  pequeño: 10 puntos más de transporte público en la UTAM suman cerca de 1 minuto, aunque
-  la persona vaya en otro modo.
-- **Efecto espacial (W):** significativo pero débil: si el tiempo promedio de las UTAM
-  vecinas sube 10 minutos, el viaje de una persona sube cerca de **1 minuto**.
-- Las variables del modelo explican cerca del **93%** de las diferencias entre UTAM.
-
-**Más preguntas.**
-
-- **Brecha por estrato:** el nivel bajo tarda 19,8 minutos más que el alto; a igual
-  distancia y modo, 14,4; dentro de la misma UTAM, 5,9. Dos tercios de la brecha son dónde
-  se vive.
-- **Costo fijo:** el transporte público arranca con unos 20 minutos más que el auto, pero
-  por km no es más lento (2,7 frente a 3,1 minutos por km). Su castigo baja de 19 minutos a
-  2 km a 12 a 20 km.
-- **La cola:** el 22 % de los viajes del nivel bajo dura más de 90 minutos (36 % en
-  transporte público), frente al 4 % del alto.
-- **Dos personas típicas:** de los 41,5 minutos entre el nivel bajo en transporte público y
-  el alto en auto, el 57 % es el modo, el 20 % la distancia y el 24 % el nivel.
-
-**Cuidado:** los modelos describen asociaciones, no efectos causales. Quien elige el auto
-puede diferir en cosas que no se miden (horario, tipo de trabajo, ingreso dentro del
-estrato).
-
 ```{r guardar}
 write.csv(grados, "nodos_utam_medidas.csv", row.names = FALSE)
 ```
 
 # Conclusiones
 
-**La red de viajes al trabajo es una red centro–periferia.** Por UTAM la red tiene 123
-nodos y unas 5.400 aristas en el área de estudio. Es densa (36% de los pares posibles) y
-tiene reciprocidad media (38%), porque una UTAM es grande y casi todas intercambian algún
-trabajador. Pero el volumen sigue siendo centro–periferia: el 10% de las UTAM recibe cerca del 37% de
-los viajes, y los grandes destinos son
-Chicó Lago, Chapinero, La Sabana, Las Nieves y Teusaquillo. Los grandes emisores son
-zonas residenciales de nivel bajo del sur, el occidente y Suba (Bosa, El Rincón,
-Tibabuyes, Ismael Perdomo).
+La pregunta de este trabajo era cómo se organizan los viajes al trabajo en Bogotá y sus
+municipios vecinos, y qué dice esa organización sobre el tiempo que la gente tarda en
+llegar, según su estrato y su modo de transporte.
 
-**La mezcla por nivel socioeconómico es baja.** La asortatividad por nivel es casi 0
-(≈ 0,03): todos los niveles trabajan sobre todo en UTAM de nivel medio. Por UTAM el nivel
-de la zona es además una medida gruesa (35% de las UTAM son mixtas). Los hogares de nivel
-bajo y de los municipios recorren más distancia (9,0 y 14,7 km por viaje en línea recta)
-que los de nivel alto (6,8 km).
+**El hecho central: el tiempo depende del estrato y del modo.** Con los viajes
+expandidos, un viaje al trabajo dura en promedio 62 minutos. Por estrato, los hogares de
+estrato bajo tardan 65, los de estrato medio 54, los de estrato alto 45 y los de los
+municipios 93. Por modo, el transporte público tarda 82 minutos, el auto 55, la moto 53,
+la bicicleta 44 y la caminata 28. Las dos cosas se suman, porque el 48 % de los viajes del
+estrato bajo es en transporte público y el 49 % de los del estrato alto, en auto: un
+trabajador de estrato bajo en transporte público tarda 86 minutos, y uno de estrato alto
+en auto, 44.
 
-**La distancia decide, sobre todo, qué conexiones existen.** El porcentaje de pares con
-viajes cae de 83% a menos de 2 km a 16% a más de 20 km.
+**Lo que dice la red.** La red es densa (hay viajes en el 36 % de los pares de UTAM), pero
+el volumen es centro–periferia: el 10 % de las UTAM recibe el 36,7 % de los viajes, en el
+centro y el centro-norte, y los grandes emisores son zonas de estrato bajo del sur, el
+occidente y Suba. Cada estrato tiene su propia red: la del estrato alto llega a menos
+destinos y sus viajes son más cortos (6,8 km frente a 9,0 del estrato bajo), como
+encontraron Lotero et al. (2016) en Medellín y Manizales. La distancia decide qué pares se
+conectan (83 % a menos de 2 km, 16 % a más de 20 km). Louvain separa tres zonas con
+modularidad baja (0,19): no hay mercados laborales separados. El SBM separa siete bloques
+por su papel (periferia residencial, zonas mixtas, núcleo de empleo).
 
-**Las comunidades y los bloques son geografía.** Louvain encuentra 3 comunidades (norte,
-occidente, sur-centro) con modularidad baja (≈ 0,19). No hay mercados laborales
-separados: desde cualquier zona se llega a los mismos centros de empleo. El SBM de
-Bernoulli separa 7 bloques por su papel (periferia residencial, zonas mixtas, núcleo de
-empleo), en parte por grado; reproduce la densidad y la transitividad, pero no la
-reciprocidad.
+**Por qué tarda más el estrato bajo.** Dentro de un mismo modo, los hogares de estrato bajo
+viajan más lejos, no más lento: en transporte público recorren 10,4 km frente a 8,0 del
+estrato alto, a una velocidad casi igual (7,0 a 7,8 km/h en línea recta). Y usan más el
+modo más lento. Las dos cosas juntas explican que tarden 86 minutos en transporte público,
+frente a 44 del estrato alto en auto.
 
-**El tiempo de viaje depende de la geografía, no de la red de viajes.** El tiempo promedio
-al trabajo es de unos 62 minutos (mediana 60): 45 en el nivel alto, 65 en el bajo y 92 en
-los municipios. Tiene una fuerte dependencia espacial con las cuatro W geográficas (I de
-Moran entre 0,56 con kNN 6 y 0,71 con rook) y ninguna con la W de flujos. En el modelo de rezago espacial (SAR) ρ no es
-significativo con ninguna W; en el de error espacial (SEM) λ sí lo es: la dependencia está
-en factores no medidos que comparten las UTAM cercanas, no en un contagio del tiempo de las
-vecinas.
+## Lo que dice el mejor modelo
 
-**El transporte público castiga más a quienes más dependen de él.** A igual distancia y
-nivel, el transporte público toma unos 17 minutos más que el auto; para los hogares de
-nivel bajo, unos 23,5 minutos más, frente a unos 14 en los niveles medio y alto. Ese
-castigo es sobre todo un costo fijo de unos 20 minutos (probablemente acceso, espera y transbordos; queda por comprobar con el tiempo de espera de la encuesta): por
-km, el transporte público no es más lento que el auto. El 36 % de los viajes en transporte
-público del nivel bajo dura más de hora y media. El modelo
-de dos niveles confirma el efecto del modo dentro de una misma zona (≈ 17 minutos) y
-muestra que el entorno suma algo de tiempo: vivir en una UTAM con más uso de transporte
-público y rodeada de zonas con viajes largos alarga el viaje. Los grupos de la red sobre
-el **origen** (bloques del SBM o comunidades de Louvain) reemplazan a la W: cuentan lo
-mismo, en qué parte de la ciudad se vive. El bloque del SBM del **destino**, en cambio,
-sí agrega algo: a igual distancia, trabajar en el núcleo de empleo toma unos 4 minutos
-menos y trabajar en zonas de borde unos 10 más. Es el modelo con menor BIC.
+| Modelo | Resultado |
+|---|---|
+| MCO | R² = 0,86; AIC 818,2; residuos con dependencia espacial |
+| SAR (10 W) | ρ no significativo; no mejora al MCO |
+| **SEM con kNN 4** | λ = 0,51; AIC 803,4: **el mejor** |
+
+El tiempo promedio de una UTAM se parece mucho al de sus vecinas geográficas (I de Moran de
+0,56 a 0,71) y nada al de las UTAM con las que intercambia trabajadores. El mejor modelo,
+el SEM con las 4 vecinas más cercanas, pone esa dependencia en el error (λ = 0,51), no en
+un contagio entre zonas: el SAR no mejora al MCO con ninguna W. Las UTAM cercanas comparten
+cosas que no se miden, como las vías y el acceso a las troncales. Con la distancia, el %
+de transporte público, el % de hogares de estrato bajo y si es un municipio se explica el
+86 % de las diferencias entre zonas: cada km de viaje medio suma unos 3 minutos y cada 10
+puntos de transporte público, otros 3. Las W de la red y de los grupos ajustan peor que las
+geográficas: para el tiempo de viaje importa dónde está la UTAM, no con quién intercambia
+trabajadores.
+
+**En resumen.** La desigualdad en el tiempo de viaje al trabajo tiene dos capas: dónde se
+vive (los hogares de estrato bajo y de los municipios viven lejos de los centros de empleo)
+y cómo se viaja (el transporte público es el modo más lento, y lo usan sobre todo esos
+mismos hogares). La red de viajes muestra la primera; la encuesta, la segunda. En una
+frase: **la red describe la ciudad: dónde están las zonas residenciales y los centros de
+empleo, y cómo cambia según el estrato. El tiempo de viaje lo explican la geografía y el
+modo.** Medir cuánto pesa cada capa en el viaje de cada persona queda como trabajo futuro.
 
 # Limitaciones
 
 **Datos**
 
-- La existencia de una arista depende de la muestra: el grado de una UTAM está muy
-  correlacionado con sus viajes encuestados (≈ 0,90). Las medidas binarias (grado,
-  densidad, asortatividad de grado, transitividad, SBM de Bernoulli)
-  reflejan en parte dónde se encuestó más. Los pesos en viajes están expandidos; el grado
-  no.
-- Los factores de expansión son pesos de pseudo-selección (Rao, 2021); unos pocos hogares
-  con factores grandes pueden pesar mucho en una arista o una centralidad.
-- La duración del viaje es la que reporta la persona y casi siempre está redondeada (30,
-  45, 60, 90, 120 minutos).
-- El nivel de una UTAM es el estrato predominante de sus hogares, y el 35% de las UTAM son
-  mixtas. Por UTAM no se dividen los nodos mixtos.
-- La UTAM63 no está en el shapefile de UTAM; tiene un solo viaje encuestado, que se
-  pierde.
+- **Las aristas dependen de la muestra.** El grado de salida de una UTAM está muy
+  correlacionado con sus viajes encuestados (0,90), así que las medidas binarias (grado,
+  densidad, transitividad, SBM binario) reflejan en parte dónde se encuestó más. Al
+  comparar redes de grupos con distinto número de encuestados (por estrato o por modo),
+  las diferencias en nodos, aristas o transitividad se deben en parte al tamaño de la
+  muestra; por eso la comparación se apoya en las medidas pesadas por viajes, que sí están
+  expandidas.
+- **Factores de expansión.** Unos pocos viajes con factores grandes pueden pesar mucho en
+  una arista o en una centralidad.
+- **Duración reportada.** La duración del viaje la reporta la persona y casi siempre está
+  redondeada (30, 45, 60, 90 o 120 minutos).
+- **Estrato de la UTAM.** Es el estrato predominante de sus hogares, y el 35 % de las UTAM
+  mezcla estratos muy distintos. Por eso las redes por estrato usan el estrato del hogar y
+  no el de la zona.
+- **Celdas pequeñas.** En el estrato alto solo el auto y el transporte público tienen
+  suficientes viajes para armar una red por estrato y modo.
 
 **Red y espacio**
 
-- Distancia en línea recta entre puntos de las UTAM, no por la red vial ni por la ruta
-  real. Una UTAM es grande, así que la distancia entre sus puntos resume el viaje real
-  de forma gruesa.
-- Los viajes dentro de la misma UTAM (12,5% de los viajes) quedan fuera de las dos redes.
-- Solo viajes con destino Bogotá: los municipios tienen grado de entrada 0.
-- Desde la sección "Área de estudio" solo se usan Bogotá y los municipios con al menos
-  el 0,2% de los viajes. Cada uno de esos municipios es una sola UTAM, salvo Soacha (6) y
-  Mosquera (2).
+- **Distancia en línea recta** entre los puntos de las UTAM, no por la red vial ni por la
+  ruta real. Una UTAM es grande, así que esta distancia resume el viaje de forma gruesa y
+  la velocidad calculada no es la velocidad real.
+- **Viajes internos.** Los viajes dentro de la misma UTAM (12,5 %) quedan fuera de las
+  redes; son sobre todo viajes cortos entre barrios vecinos.
+- **Solo destinos en Bogotá.** Los municipios solo envían trabajadores (grado de entrada
+  0), lo que afecta sus centralidades y su lugar en las comunidades.
 
 **Modelos**
 
-- Las regresiones describen asociaciones, no efectos causales: quien usa auto puede
-  diferir en cosas que no se miden (horario, tipo de trabajo, ingreso dentro del estrato).
-- Los errores estándar de las regresiones ponderadas con el factor de expansión son
-  aproximados; una inferencia exacta necesitaría el diseño completo de la encuesta.
-- La regresión por UTAM tiene solo 123 observaciones.
-- El SBM de Bernoulli no reproduce la reciprocidad ni los grados de los grandes centros de
-  empleo. El número de bloques elegido por el ICL (7) no es muy distinto de 6 u 8.
-- El modelo de dos niveles incluye W como variable de contexto, no como un rezago
-  espacial completo.
+- **Asociaciones, no causas.** Los modelos por UTAM muestran cómo se relacionan el tiempo,
+  la distancia y el uso del transporte público, no qué pasaría si cambiara alguna de ellas.
+- **Tiempos por modo y estrato descriptivos.** Las diferencias de tiempo entre modos y
+  estratos son promedios; no separan cuánto se debe al modo, a la distancia o a la zona
+  donde se vive.
+- **Pocas zonas.** Los modelos espaciales por UTAM tienen 123 observaciones.
+- **SBM.** No reproduce la reciprocidad ni el grado del mayor centro de empleo, y 6 u 8
+  bloques serían casi tan buenos como 7.
+
+**Trabajo futuro**
+
+- **Modelo por persona.** Con los viajes uno por uno se puede estimar cuánto más tarda el
+  transporte público que el auto a igual estrato, distancia y zona, y si el tipo de zona
+  donde se trabaja (los bloques del SBM) agrega algo a la geografía.
+- **Tiempo de espera.** La encuesta registra cuánto espera cada persona el transporte. Con
+  él se puede ver qué parte del tiempo del transporte público es espera y no recorrido.
+
+# Declaración sobre el uso de inteligencia artificial
+
+En este trabajo se usó Claude (Anthropic), una herramienta de inteligencia artificial
+generativa, para generar y depurar código y como apoyo en la redacción. El autor revisó
+los resultados y asume la responsabilidad por el contenido.
 
 # Referencias
 
-- Anselin, L. (1988). *Spatial Econometrics: Methods and Models*. Kluwer.
-- Bates, D., Mächler, M., Bolker, B. y Walker, S. (2015). Fitting linear mixed-effects
-  models using lme4. *Journal of Statistical Software*, 67(1).
-- Bivand, R. y Piras, G. (2015). Comparing implementations of estimation methods for
-  spatial econometrics. *Journal of Statistical Software*, 63(18). (Paquetes `spdep` y
-  `spatialreg`).
-- Blondel, V. D., Guillaume, J.-L., Lambiotte, R. y Lefebvre, E. (2008). Fast unfolding
-  of communities in large networks. *Journal of Statistical Mechanics*, P10008.
-- Chiquet, J., Donnet, S. y Barbillon, P. Paquete `sbm` de R: *Stochastic Blockmodels*.
-- Holland, P. W., Laskey, K. B. y Leinhardt, S. (1983). Stochastic blockmodels: first
-  steps. *Social Networks*, 5(2), 109–137.
-- Kleinberg, J. M. (1999). Authoritative sources in a hyperlinked environment. *Journal
-  of the ACM*, 46(5), 604–632.
 - Lotero, L., Hurtado, R. G., Floría, L. M. y Gómez-Gardeñes, J. (2016). Rich do not rise
   early: spatio-temporal patterns in the mobility networks of different socio-economic
   classes. *Royal Society Open Science*, 3, 150654.
-- Moran, P. A. P. (1950). Notes on continuous stochastic phenomena. *Biometrika*, 37,
-  17–23.
-- Page, L., Brin, S., Motwani, R. y Winograd, T. (1999). *The PageRank citation ranking:
-  bringing order to the web*. Stanford InfoLab.
-- Rao, J. N. K. (2021). On making valid inferences by integrating data from surveys and
-  other sources. *Sankhya B*, 83, 242–272.
-- Secretaría Distrital de Movilidad de Bogotá (2023). *Encuesta de Movilidad de Hogares
-  2023*. Bases de datos y ficha técnica (SIMUR).
+- Secretaría Distrital de Movilidad (2023). *Encuesta de Movilidad de Hogares 2023*.
+  Alcaldía Mayor de Bogotá. Bases de datos publicadas en SIMUR.
+- Sosa, J. (2026). *Caracterización de vértices*. Notas de clase, Análisis de Redes,
+  Universidad Nacional de Colombia. <https://rpubs.com/jstats1702/1398921>

@@ -25,7 +25,7 @@ Autor: Yeison Armando Buitrago López.
 
    ```r
    install.packages(c("sf", "dplyr", "tidyr", "igraph", "ggplot2", "gridExtra", "knitr",
-                      "lme4", "lmtest", "sandwich", "sbm", "scales", "spatialreg", "spdep"))
+                      "sbm", "scales", "spatialreg", "spdep"))
    ```
 
 3. Desde la carpeta del repositorio, corre el análisis:
